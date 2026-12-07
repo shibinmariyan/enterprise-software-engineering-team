@@ -1,0 +1,12 @@
+{
+  "author": {
+    "name": "enterprise-software-engineering-team maintainers"
+  },
+  "description": "JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project.",
+  "engines": {
+    "claude-code": ">=2.1.323"
+  },
+  "license": "MIT",
+  "name": "enterprise-software-engineering-team",
+  "version": "0.1.0"
+}

@@ -1,0 +1,594 @@
+{
+  "forbiddenPaths": [],
+  "gates": {
+    "plan": {
+      "approvals": 1,
+      "artifact": "handoffs/test-plan.json",
+      "shows": "The requirements, the questions the team answered with their evidence, the questions still open, each ADR and database decision draft with its recommendation, VISION's and JOCASTA's database recommendations under their own names, the test plan, and every stage left out with its reason."
+    }
+  },
+  "handoffs": {
+    "backend": [
+      {
+        "maxLength": 4000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "summary",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "tests",
+        "type": "string"
+      },
+      {
+        "maxLength": 2000,
+        "name": "dependencies",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "criteriaDone",
+        "type": "string-list"
+      }
+    ],
+    "db-alignment": [
+      {
+        "maxLength": 10,
+        "name": "verdict",
+        "type": "string"
+      },
+      {
+        "maxLength": 8000,
+        "name": "findings",
+        "type": "string-list"
+      }
+    ],
+    "db-assessment": [
+      {
+        "maxLength": 8000,
+        "name": "tables",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "weaknesses",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "affected",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "openQuestions",
+        "type": "string-list"
+      }
+    ],
+    "db-design": [
+      {
+        "maxLength": 8000,
+        "name": "design",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "migrationStrategy",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "effects",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 6000,
+        "name": "decisionDrafts",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "files",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "openQuestions",
+        "type": "string-list"
+      }
+    ],
+    "db-review": [
+      {
+        "maxLength": 10,
+        "name": "verdict",
+        "type": "string"
+      },
+      {
+        "maxLength": 8000,
+        "name": "findings",
+        "type": "string-list"
+      }
+    ],
+    "design": [
+      {
+        "maxLength": 6000,
+        "name": "approach",
+        "type": "string"
+      },
+      {
+        "maxLength": 6000,
+        "name": "apiContract",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "databaseRequirements",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "answeredQuestions",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "openQuestions",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 6000,
+        "name": "adrDrafts",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "risks",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "files",
+        "type": "string-list"
+      }
+    ],
+    "frontend": [
+      {
+        "maxLength": 4000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "summary",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "tests",
+        "type": "string"
+      },
+      {
+        "maxLength": 3000,
+        "name": "criteriaDone",
+        "type": "string-list"
+      }
+    ],
+    "infrastructure": [
+      {
+        "maxLength": 4000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "summary",
+        "type": "string"
+      },
+      {
+        "maxLength": 3000,
+        "name": "validation",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "deploymentNotes",
+        "type": "string"
+      },
+      {
+        "maxLength": 2000,
+        "name": "costEffect",
+        "type": "string"
+      }
+    ],
+    "onboarding": [
+      {
+        "maxLength": 200,
+        "name": "contextFile",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "stack",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "summary",
+        "type": "string"
+      },
+      {
+        "maxLength": 4000,
+        "name": "openQuestions",
+        "type": "string-list"
+      }
+    ],
+    "qa": [
+      {
+        "maxLength": 10,
+        "name": "verdict",
+        "type": "string"
+      },
+      {
+        "maxLength": 10000,
+        "name": "results",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 8000,
+        "name": "defects",
+        "type": "string-list"
+      }
+    ],
+    "requirements": [
+      {
+        "maxLength": 12000,
+        "name": "requirements",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "outOfScope",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "openQuestions",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "files",
+        "type": "string-list"
+      }
+    ],
+    "security-review": [
+      {
+        "maxLength": 10,
+        "name": "verdict",
+        "type": "string"
+      },
+      {
+        "maxLength": 10000,
+        "name": "findings",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "covered",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      }
+    ],
+    "test-plan": [
+      {
+        "maxLength": 4000,
+        "name": "strategy",
+        "type": "string"
+      },
+      {
+        "maxLength": 12000,
+        "name": "cases",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "testabilityFindings",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "files",
+        "type": "string-list"
+      }
+    ]
+  },
+  "hooks": true,
+  "ignoredPaths": [
+    ".engram/**",
+    "coverage/**",
+    "test-results/**",
+    ".pytest_cache/**",
+    "**/__pycache__/**"
+  ],
+  "maxFixCycles": 3,
+  "maxRetries": 1,
+  "minHostVersion": "2.1.323",
+  "neverStore": [],
+  "pack": "enterprise-software-engineering-team",
+  "roles": {
+    "dum-e": {
+      "writePaths": [
+        "infra/**",
+        "terraform/**",
+        "k8s/**",
+        "helm/**",
+        "deploy/**",
+        "docker/**",
+        ".github/workflows/**",
+        "Dockerfile",
+        "docker-compose.yml",
+        "docs/deployment/**"
+      ]
+    },
+    "edith": {
+      "writePaths": [
+        "docs/security/**"
+      ]
+    },
+    "friday": {
+      "writePaths": [
+        "frontend/**",
+        "web/**",
+        "client/**",
+        "apps/web/**",
+        "src/app/**",
+        "src/components/**",
+        "src/pages/**",
+        "public/**"
+      ]
+    },
+    "griot": {
+      "writePaths": [
+        "docs/requirements/**"
+      ]
+    },
+    "herbie": {
+      "writePaths": [
+        "backend/**",
+        "server/**",
+        "api/**",
+        "apps/api/**",
+        "src/modules/**",
+        "src/api/**",
+        "migrations/**",
+        "prisma/**",
+        "alembic/**",
+        "tests/**"
+      ]
+    },
+    "jocasta": {
+      "writePaths": [
+        "docs/database/**"
+      ]
+    },
+    "karen": {
+      "writePaths": [
+        "docs/qa/**"
+      ]
+    },
+    "vision": {
+      "writePaths": [
+        "docs/agent-context/**",
+        "docs/architecture/**",
+        "docs/adr/**"
+      ]
+    }
+  },
+  "solo": false,
+  "stages": [
+    {
+      "id": "onboarding",
+      "optional": true,
+      "role": "vision",
+      "writes": "onboarding"
+    },
+    {
+      "after": [
+        "onboarding"
+      ],
+      "id": "requirements",
+      "optional": true,
+      "reads": [
+        "onboarding"
+      ],
+      "role": "griot",
+      "writes": "requirements"
+    },
+    {
+      "after": [
+        "requirements"
+      ],
+      "group": "assess",
+      "id": "design",
+      "optional": true,
+      "reads": [
+        "onboarding",
+        "requirements"
+      ],
+      "role": "vision",
+      "writes": "design"
+    },
+    {
+      "after": [
+        "requirements"
+      ],
+      "group": "assess",
+      "id": "db-assessment",
+      "optional": true,
+      "reads": [
+        "requirements"
+      ],
+      "role": "jocasta",
+      "writes": "db-assessment"
+    },
+    {
+      "after": [
+        "design",
+        "db-assessment"
+      ],
+      "id": "db-design",
+      "optional": true,
+      "reads": [
+        "requirements",
+        "design",
+        "db-assessment"
+      ],
+      "role": "jocasta",
+      "writes": "db-design"
+    },
+    {
+      "after": [
+        "db-design"
+      ],
+      "id": "db-alignment",
+      "optional": true,
+      "reads": [
+        "design",
+        "db-design"
+      ],
+      "role": "vision",
+      "triggers": [
+        "docs/database/**"
+      ],
+      "verdict": "verdict",
+      "writes": "db-alignment"
+    },
+    {
+      "after": [
+        "db-alignment"
+      ],
+      "gateAfter": "plan",
+      "id": "test-plan",
+      "reads": [
+        "requirements",
+        "design",
+        "db-design"
+      ],
+      "role": "karen",
+      "writes": "test-plan"
+    },
+    {
+      "after": [
+        "test-plan"
+      ],
+      "group": "build",
+      "id": "backend",
+      "optional": true,
+      "reads": [
+        "requirements",
+        "design",
+        "db-design",
+        "test-plan"
+      ],
+      "role": "herbie",
+      "writes": "backend"
+    },
+    {
+      "after": [
+        "test-plan"
+      ],
+      "group": "build",
+      "id": "frontend",
+      "optional": true,
+      "reads": [
+        "requirements",
+        "design",
+        "test-plan"
+      ],
+      "role": "friday",
+      "writes": "frontend"
+    },
+    {
+      "after": [
+        "test-plan"
+      ],
+      "group": "build",
+      "id": "infrastructure",
+      "optional": true,
+      "reads": [
+        "requirements",
+        "design",
+        "test-plan"
+      ],
+      "role": "dum-e",
+      "writes": "infrastructure"
+    },
+    {
+      "after": [
+        "backend",
+        "frontend",
+        "infrastructure"
+      ],
+      "id": "db-review",
+      "optional": true,
+      "reads": [
+        "db-design",
+        "backend"
+      ],
+      "role": "jocasta",
+      "triggers": [
+        "**/migrations/**",
+        "**/*.sql",
+        "**/schema.prisma",
+        "**/alembic/**",
+        "**/models.py",
+        "**/models/**",
+        "**/*.entity.ts",
+        "**/entities/**"
+      ],
+      "verdict": "verdict",
+      "writes": "db-review"
+    },
+    {
+      "after": [
+        "db-review"
+      ],
+      "id": "security-review",
+      "reads": [
+        "design",
+        "backend",
+        "frontend",
+        "infrastructure",
+        "db-review"
+      ],
+      "role": "edith",
+      "verdict": "verdict",
+      "writes": "security-review"
+    },
+    {
+      "after": [
+        "security-review"
+      ],
+      "id": "qa",
+      "reads": [
+        "requirements",
+        "test-plan",
+        "backend",
+        "frontend",
+        "infrastructure",
+        "security-review"
+      ],
+      "role": "karen",
+      "verdict": "verdict",
+      "writes": "qa"
+    }
+  ]
+}
