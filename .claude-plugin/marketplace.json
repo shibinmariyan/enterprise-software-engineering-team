@@ -6,8 +6,9 @@
   "plugins": [
     {
       "name": "enterprise-software-engineering-team",
-      "source": "./plugins/enterprise-software-engineering-team",
+      "source": "./",
       "description": "JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project."
     }
-  ]
+  ],
+  "description": "A nine-member software engineering team for Claude Code, from requirement to a reviewed, tested local commit."
 }
