@@ -1,0 +1,33 @@
+{
+  "name": "@shibinmariyan/enterprise-software-engineering-team",
+  "version": "0.1.0",
+  "description": "A software engineering team plugin for Claude Code: requirements to a reviewed, tested local commit.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shibinmariyan/enterprise-software-engineering-team.git"
+  },
+  "homepage": "https://github.com/shibinmariyan/enterprise-software-engineering-team#readme",
+  "bugs": {
+    "url": "https://github.com/shibinmariyan/enterprise-software-engineering-team/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "agents"
+  ],
+  "files": [
+    ".claude-plugin/plugin.json",
+    "agents",
+    "skills",
+    "hooks",
+    "PACK-README.md",
+    "GOVERNANCE.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "pack.spec.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
