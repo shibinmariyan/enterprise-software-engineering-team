@@ -312,7 +312,7 @@ This table is a mapping for the reader. It is not a claim of compliance or certi
 
 It says where each behaviour lives, not how strong it is. The strength of each control is the label of its claim in the tables under "Measure" above, and those labels follow recorded tests. A hook that reads the text of a command stops what it recognises and nothing else.
 
-"By hook" means the behaviour is in `hooks/policy.json` or `hooks/policy.mjs`. "By script" means it is in `run.mjs`. "Instruction only" means it exists only as text in the agent files or in SKILL.md, and nothing checks it. A hook applies only to calls made by a role of this pack, or by the orchestrator while a run is active, and only when the host runs the hook.
+"By hook" means the behaviour is in `hooks/policy.json` or `hooks/policy.mjs`. "By script" means it is in `run.mjs`. "Instruction only" means it exists only as text in the agent files, in SKILL.md or in a stage file under `stages/`, and nothing checks it. A hook applies only to calls made by a role of this pack, or by the orchestrator while a run is active, and only when the host runs the hook.
 
 ### Three layers against the orchestrator changing files itself
 

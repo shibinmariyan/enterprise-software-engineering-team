@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
+- `begin` refuses, and records nothing, when a stage's text is missing or empty.
+- No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.
+- This change was made directly in the pack. Regenerating the pack removes it.
+
 ## 0.4.1-pre.1
 
 - Renamed: the run folder in a project is now `.agent-team/` (it had the earlier folder name), and the home folder is now `~/.agent-team/` (organisation policy and per-developer approvals). The environment variables that began with the earlier name now begin with `AGENT_TEAM_` (the only one the pack reads is `AGENT_TEAM_RECORDS`), and the sandbox check file is now `.git/hooks/agent-team-canary.txt`. The hook protects `.agent-team/` as it protected the earlier folder. A run, or an organisation policy file, made by an earlier version under the earlier folder name is not read: move the files to the new folder, or start the run again.

@@ -355,8 +355,17 @@ function stateLine(run) {
   return `State: done ${by((s) => run.state.stages[s.id]?.status === 'done')}; running ${by((s) => run.state.stages[s.id]?.status === 'running')}; left out ${by((s) => leftOut(run, s))}; not started ${by((s) => !run.state.stages[s.id] && !leftOut(run, s))}${gates ? `; gates: ${gates}` : ''}.`;
 }
 
+/** The orchestrator's instructions for one stage: the rest of that stage's step in SKILL.md, kept in `stages/<id>.md` beside it. */
+function stageText(stage) {
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'stages', `${stage.id}.md`);
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8').trim(); } catch { /* reported below */ }
+  if (!text) fail(`Stage ${stage.id} was not started: its instructions (stages/${stage.id}.md in the pack's skill folder) are missing or empty, so the stage would run without them. Nothing was recorded. Stop and tell the user; the pack is incomplete.`);
+  return text;
+}
 function beginStage(stageId) {
   const run = current(), stage = stageOf(stageId);
+  const instructions = stageText(stage); // refuses before anything is recorded
   for (const dep of stage.after || []) {
     const d = stageOf(dep), ds = run.state.stages[dep];
     if (leftOut(run, d)) continue;
@@ -413,6 +422,7 @@ function beginStage(stageId) {
   save(run);
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
+  console.log(`Instructions for stage ${stage.id} (part of the team's skill; follow them):\n${instructions}`);
   if (sandbox.state !== 'sandboxed') console.log(`Sandbox: not found (${sandbox.why}). The pack's limits on this stage are the hook's and the run script's only.`);
   if (stale.length) console.log(`Out of date now, to be run again in order: ${stale.join(', ')}`);
   for (const r of stage.reads || []) console.log(fs.existsSync(path.join(run.dir, 'handoffs', `${r}.json`)) ? `Reads:  ${base}/handoffs/${r}.json` : `No handoff ${r}: the stage that writes it was left out of this run. Tell the role so.`);

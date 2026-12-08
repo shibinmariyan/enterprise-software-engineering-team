@@ -63,7 +63,7 @@ Two things to know before you install:
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 163 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 168 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -264,6 +264,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
+| `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
 The tests start the published `hooks/policy.mjs` and `scripts/run.mjs` as processes against a sample project in a temporary folder. They call no model and use no network.
@@ -288,7 +289,7 @@ Anyone can contribute by forking the repository and opening a pull request again
 
 ## How this repository is built
 
-The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them.
+The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them. The same holds for the stage files (`skills/enterprise-software-engineering-team/stages/`) and the changes to `SKILL.md` and `scripts/run.mjs` that go with them.
 
 ## Licence
 
