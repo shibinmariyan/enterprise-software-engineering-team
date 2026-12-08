@@ -12,8 +12,8 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 - [What's inside](#whats-inside)
 - [The team](#the-team)
 - [How it works](#how-it-works)
-- [Tickets and the board](#tickets-and-the-board)
 - [When to use it](#when-to-use-it)
+- [Tickets and the board](#tickets-and-the-board)
 - [Security model](#security-model)
 - [Check that the protections are on](#check-that-the-protections-are-on)
 - [How your files and sensitive data are handled](#how-your-files-and-sensitive-data-are-handled)
@@ -35,6 +35,11 @@ You need:
 | Node.js 22 or later | the policy hook and the run script |
 | A git repository with at least one commit | the run script refuses to start outside one |
 | Your host's sandbox, turned on | the hook reads command text, which can be written to avoid it. On Linux the sandbox needs `bubblewrap` and `socat` |
+
+Two things to know before you install:
+
+- **Install it as a plugin, not as plain skills.** A skills-only copy does not run, because one model playing every role removes the separation between author and reviewer.
+- **Read the code that will run on your machine.** An installed plugin runs with your permissions. Read the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/` first. [Check that the protections are on](#check-that-the-protections-are-on) has the full list of steps.
 
 Install the plugin:
 
@@ -101,22 +106,17 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 
 **Do not give it:** a password, a key, a connection string or real customer data. Give the name of a setting, not its value, and describe data with made-up examples.
 
-Two things to know before you install:
-
-- **Install it as a plugin, not as plain skills.** A skills-only copy does not run, because one model playing every role removes the separation between author and reviewer.
-- **Read the code that will run on your machine.** An installed plugin runs with your permissions. Read the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/` first. [SECURITY.md](SECURITY.md) has the full list of steps.
-
 ## What's inside
 
 | Component | Count | Purpose |
 |---|---:|---|
-| Orchestrator | 1 | JARVIS runs the stages, records approvals and makes the commit |
+| Orchestrator | 1 | JARVIS runs the stages, records approvals and has the run script make the commit |
 | Role subagents | 8 | One specialist per kind of work, each with its own tools and write paths |
 | Skills | 13 | The orchestrator's procedure, plus standards and methods a role loads when it needs them |
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 168 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 185 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -134,7 +134,7 @@ The pack has standards skills for those stacks only. On another stack the roles 
 
 | Name | Role | May change |
 |---|---|---|
-| JARVIS | Orchestrator: runs the stages, records approvals, commits | the run's `plan.md` and `decisions.md`, and the commit after QA passes. During a run the hook refuses its other file edits and limits its shell to a short list |
+| JARVIS | Orchestrator: runs the stages, records approvals, has the run script commit | the run's `plan.md` and `decisions.md`. The commit is made by the run script after QA passes. During a run the hook refuses its other file edits and limits its shell to a short list |
 | GRIOT | Business analyst: requirements and acceptance criteria | `docs/brd/`, `docs/prd/` |
 | VISION | Technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/architecture/`, `docs/tdd/`, `docs/lld/`, `docs/adr/` |
 | JOCASTA | Database architect: assessment, schema and migration design, database review | `docs/database/` |
@@ -178,7 +178,7 @@ JARVIS runs the stages in order:
 6. The developers build.
 7. E.D.I.T.H. does the security review and code review.
 8. KAREN runs the QA.
-9. JARVIS commits, only after QA passes.
+9. The run script makes the commit, only after QA passes.
 
 ```mermaid
 flowchart LR
@@ -209,11 +209,29 @@ Dashed boxes are optional stages. The security review and QA always run.
 - **Fix cycles.** A failed verdict sends the work back to the stage of the role that wrote it, at most 3 times for a stage. Then the run stops for you.
 - **Database checks come back.** db-alignment and db-review return automatically when database files change.
 
+## When to use it
+
+Use the team when a change needs a second pair of eyes: a new feature, a bug fix or a change that touches several folders, a sign-in or permission change, a database change, or a new project.
+
+JARVIS sizes each request first and shows its reason:
+
+| Size | Example | What runs |
+|---|---|---|
+| Trivial | one file, nothing a user or another program can observe, no test to change, no sensitive area | the one role, E.D.I.T.H. and KAREN. JARVIS tells you a single session is cheaper and lets you choose |
+| Light | one new route that repeats an existing pattern | the test plan, one developer, the security review and QA |
+| Standard or complex | a feature, a change across folders, a database change | the planning stages you agree to, then build, security review and QA |
+
+A change in a sensitive area is never trivial or light. Sensitive areas are sign-in, permissions, handling of user input, a query, a secret's name, a dependency, a pipeline or infrastructure file, and personal data.
+
+**A single session is the better choice for a trivial change,** because the team starts at least three agents for every change. If you choose one, JARVIS stops and does no work, so you then work without the team. A single session has no independent security review and no QA verdict.
+
+No token figure has been measured for this version yet (see [Measured results](#measured-results)).
+
 ## Tickets and the board
 
 The team keeps a record of each task as a ticket, so that a later session can see what is open, what waits for you and what was finished.
 
-```
+```text
 .agent-team/records/
   TRACKER.md                    the board, generated
   tickets/<ticket-id>/status.jsonl   one line for each status change
@@ -244,24 +262,6 @@ What is checked, and how far:
 - A run started without `--ticket` works as before and makes no records folder.
 
 This is the first of the steps in [the design note](docs/design/records-folder.md). The documents by feature, the approved file list and the claims across tickets are not built yet.
-
-## When to use it
-
-Use the team when a change needs a second pair of eyes: a new feature, a bug fix or a change that touches several folders, a sign-in or permission change, a database change, or a new project.
-
-JARVIS sizes each request first and shows its reason:
-
-| Size | Example | What runs |
-|---|---|---|
-| Trivial | one file, nothing a user or another program can observe, no test to change, no sensitive area | the one role, E.D.I.T.H. and KAREN. JARVIS tells you a single session is cheaper and lets you choose |
-| Light | one new route that repeats an existing pattern | the test plan, one developer, the security review and QA |
-| Standard or complex | a feature, a change across folders, a database change | the planning stages you agree to, then build, security review and QA |
-
-A change in a sensitive area is never trivial or light. Sensitive areas are sign-in, permissions, handling of user input, a query, a secret's name, a dependency, a pipeline or infrastructure file, and personal data.
-
-**A single session is the better choice for a trivial change.** If you choose one, JARVIS stops and does no work, so you then work without the team. A single session has no independent security review and no QA verdict.
-
-The team starts several agents for every change, so a small change is cheaper in a single session. No token figure has been measured for this version yet (see [Measured results](#measured-results)).
 
 ## Security model
 
@@ -458,7 +458,7 @@ The ones most likely to affect you:
 
 The repository carries its own tests, and a workflow runs them on Node 22 for every push and pull request.
 
-```sh
+```bash
 npm test
 ```
 
