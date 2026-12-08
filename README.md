@@ -221,10 +221,10 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
 
 One run is an indication, not an average.
 
-**Sonnet run, all roles on Sonnet** (2026-12-08, Claude Code 2.1.337, a one-route change):
+**Sonnet run, all roles on Sonnet** (2026-12-08, pack 0.3.0, Claude Code 2.1.337, a one-route change):
 
 - It passed the security review and QA, with 3 of 3 acceptance criteria verified.
-- It stopped before the commit. The hook refused three of JARVIS's own commands, each stop needed an answer, and the run's money cap was reached.
+- It stopped before the commit. The hook refused three of JARVIS's own commands, each stop needed an answer, and the run's money cap was reached. The last refusal was the `git commit` itself: its message held quotes and braces, and the hook read that as a command that hides what it runs.
 - The pack's behavioural test therefore records 0 of 1.
 - Since then the commit is made by the run script, which reads its message from a file. That is checked by Agent Factory's regression tests, not yet by a test in this repository or by a live run.
 - The deterministic checks of the generated pack (validator, reproducible build, hook and run-script tests) passed.
