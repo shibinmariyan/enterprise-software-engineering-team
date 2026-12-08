@@ -12,6 +12,7 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 - [What's inside](#whats-inside)
 - [The team](#the-team)
 - [How it works](#how-it-works)
+- [Tickets and the board](#tickets-and-the-board)
 - [When to use it](#when-to-use-it)
 - [Security model](#security-model)
 - [Check that the protections are on](#check-that-the-protections-are-on)
@@ -157,6 +158,42 @@ Dashed boxes are optional stages. The security review and QA always run.
 - **Verdicts.** db-alignment, db-review, the security review and QA each give a verdict that blocks everything after it until it is `pass`.
 - **Fix cycles.** A failed verdict sends the work back to the stage of the role that wrote it, at most 3 times for a stage. Then the run stops for you.
 - **Database checks come back.** db-alignment and db-review return automatically when database files change.
+
+## Tickets and the board
+
+The team keeps a record of each task as a ticket, so that a later session can see what is open, what waits for you and what was finished.
+
+```
+.agent-team/records/
+  TRACKER.md                    the board, generated
+  tickets/<ticket-id>/status.jsonl   one line for each status change
+```
+
+- **A ticket** has the id from your own tracker (`PROJ-142`), or one the run script makes from the date and the title (`2026-12-09-login-redirect`). No counter is used.
+- **Its status follows the run.** The run script records each change when a stage begins or ends, when you approve a gate, at the commit, and when the run is accepted or stopped. Nobody types a status.
+- **`TRACKER.md` is generated** from the status logs after every change. An edit to it is overwritten, and `board --rebuild` writes it again if it is lost.
+- **`board`** prints at most 15 lines: what waits for your approval, what waits for you, what is blocked or sent back, what is in progress and with which role, and what was finished in the last 7 days. It writes nothing.
+- **By hand** a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`.
+
+| Command | What it does |
+|---|---|
+| `ticket new [<id>] --title <words>` | Makes a ticket, status `NEW` |
+| `start --ticket <id>` | Starts a run recorded under the ticket |
+| `ticket set <id> title\|priority\|size <value>` | Priority is `P1`, `P2` or `P3`; size is `S`, `M` or `L` |
+| `ticket move <id> WAITING_FOR_USER\|BLOCKED\|RESUME [--why <words>]` | The side states |
+| `ticket show <id>` | The ticket and its last 10 events |
+| `ticket close <id>` | Closes a ticket that is `DONE`, `ABORTED` or `NEW`. The status log and the runs are kept |
+| `board [--rebuild]` | Prints the board, or writes the tracker again |
+
+What is checked, and how far:
+
+- A role's write to the records folder is refused by the hook, with a file tool and through a plain shell command. A write hidden in a script is not read by the hook.
+- During a run, the main session changes the records only through the run script. Outside a run the hook does not check the main session, as for the run folder.
+- The records folder is local. It is left out of git with the rest of `.agent-team/`, so it has no backup and another machine does not see it.
+- The changed-file check does not look inside the records folder, so a change made there by a route the hook does not read is not detected.
+- A run started without `--ticket` works as before and makes no records folder.
+
+This is the first of the steps in [the design note](docs/design/records-folder.md). The documents by feature, the approved file list and the claims across tickets are not built yet.
 
 ## When to use it
 
@@ -349,7 +386,7 @@ These are the results for this version, 0.4.1-pre.1.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 168 of 168 pass |
+| Automated tests of the hook and the run script (`npm test`) | 185 of 185 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -379,6 +416,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
+| `tests/regression/tickets.test.mjs` | 17 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, and a role cannot write the records |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
@@ -405,7 +443,7 @@ Anyone can contribute by forking the repository and opening a pull request again
 
 ## How this repository is built
 
-The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `RESULTS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them. The same holds for the stage files (`skills/enterprise-software-engineering-team/stages/`) and the changes to `SKILL.md` and `scripts/run.mjs` that go with them.
+The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `RESULTS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them. The same holds for the stage files (`skills/enterprise-software-engineering-team/stages/`) and the changes to `SKILL.md` and `scripts/run.mjs` that go with them, and for the ticket records (`scripts/tickets.mjs`).
 
 ## Licence
 

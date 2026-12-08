@@ -61,21 +61,27 @@ No role writes the tracker or the state files. The hook refuses it, as it refuse
 
 ## Status flow
 
-`NEW` → `PLAN_REVIEW`* → `REQUIREMENTS` → `DESIGN` → `DESIGN_REVIEW`* → `IN_DEV` → `IN_REVIEW` → `IN_QA` → `READY_FOR_USER` → `DONE`
+A full run: `NEW` → `REQUIREMENTS` → `DESIGN` → `PLAN_REVIEW`* → `PLAN_APPROVED` → `IN_DEV` → `IN_REVIEW` → `IN_QA` → `READY_FOR_USER` → `DONE` → `CLOSED`
 
-Side states: `REVIEW_CHANGES`, `QA_FAILED`, `WAITING_FOR_USER`, `BLOCKED`. A star marks a gate that only the user passes.
+- The status while a stage runs comes from the stage: `onboarding` and `requirements` give `REQUIREMENTS`; `design`, the three database design stages and `test-plan` give `DESIGN`; `backend`, `frontend` and `infrastructure` give `IN_DEV`; `db-review` and `security-review` give `IN_REVIEW`; `qa` gives `IN_QA`.
+- A star marks a gate that only the user passes. Its name comes from the gate: the gate `plan` gives `PLAN_REVIEW` and then `PLAN_APPROVED`. The design gate of step 3 will give `DESIGN_REVIEW` in the same way.
+- Sent back: a failed verdict gives `REVIEW_CHANGES`, and from QA `QA_FAILED`. The loops in the tracker count these.
+- `READY_FOR_USER` is set at the commit, `DONE` when the run is accepted, `ABORTED` when it is stopped.
+- Side states, set by hand: `WAITING_FOR_USER` and `BLOCKED`, and back with `RESUME`.
 
-The run script already knows every stage, gate and verdict of a run. So it sets the status itself when a stage begins or ends. JARVIS does not type a status. `ticket move` exists for the side states only, and follows a transition table.
+The run script already knows every stage, gate and verdict of a run. So it sets the status itself. JARVIS does not type a status. `ticket move` exists for the side states only.
 
 ## The tracker
 
-| Ticket | Priority | Title | Features | Size | Status | With | Open risks | Questions to user | Review loops | QA loops | Updated |
+| Ticket | Priority | Title | Size | Status | With | Review loops | QA loops | Updated |
+
+Step 2 adds the Features column. Open risks and questions to the user are not columns yet: nothing in a run counts them today.
 
 Below the table: an activity log, one line for each status change, with the time, the ticket, the two states, who, and the reason.
 
 The whole file is generated. The run script builds it from the `status.jsonl` of every ticket each time a status changes. Nobody edits a row. If the file is lost or damaged, `board --rebuild` writes it again: open tickets from their status logs, finished tickets from the committed LLD files.
 
-`board` prints, in at most 15 lines: what waits for the user's approval, what waits for the user otherwise, what is in progress and with whom, the top open risks, and what was finished since the last look. It changes nothing.
+`board` prints, in at most 15 lines: what waits for the user's approval, what waits for the user otherwise, what is blocked or sent back, what is in progress and with whom, and what was finished in the last 7 days. It changes nothing, so it cannot remember a "last look".
 
 ## The ticket LLD: Part A and Part B
 
@@ -205,7 +211,7 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 
 ## Order of work, one pull request each
 
-1. The folder, the templates, the per-ticket status log, the generated tracker and the `ticket` and `board` commands. Status follows the run. No role file changes yet.
+1. **Built.** The folder, the per-ticket status log, the generated tracker and the `ticket` and `board` commands. Status follows the run. No role file changes. `plan.md` and `decisions.md` stay in the run folder, where the hook already lets JARVIS write them; the templates and the ticket's working files come with step 2.
 2. The documents: BRD by feature, the ticket LLD with its header, Part A and Part B, the feature design file, the name guard, and the `Ticket:` line in the commit message. Part B is filled by the run script.
 3. The design gate and the Part A check: the hash, writes outside Part A refused, deviations listed at the gate, and `logFileList`.
 4. Claims across tickets.

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasSecret } from './secrets.mjs';
 import { effective, viewOfPolicy, packPolicy, report } from './policy-layers.mjs';
+import * as tickets from './tickets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
@@ -57,7 +58,7 @@ function snapshot() {
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && r !== '.agent-team/records' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
       if (IGNORED_ENDING.some((x) => e.name.endsWith(x))) continue;
       if (++count > 50000) fail('The project has more than 50,000 files; the changed-file check cannot cover it.');
       const full = path.join(dir, e.name), st = fs.lstatSync(full);
@@ -349,6 +350,16 @@ function note(run, name, what) {
 }
 const git = (...a) => { const r = spawnSync('git', a, { cwd: project, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); return { ok: r.status === 0, out: `${r.stdout || ''}`, err: `${r.stderr || ''}`.trim() }; };
 
+// The ticket a run works on, if it was started with one. Its status follows the run: the script records each change, so
+// nobody types a status. A record that cannot be written is reported and does not stop the run: the run's own record is the proof.
+function track(run, to, extra = {}) {
+  if (!run.state.ticket) return;
+  const stages = run.state.stages || {};
+  const running = [...new Set(cfg.stages.filter((s) => stages[s.id]?.status === 'running').map((s) => s.role))];
+  try { tickets.record(project, run.state.ticket, { to, by: 'run script', run: run.id, with: running.join(', ') || 'orchestrator', ...extra }); }
+  catch (e) { console.log(`Note: the status of ticket ${run.state.ticket} could not be recorded (${e.message}). The run goes on; tell the user.`); }
+}
+
 function stateLine(run) {
   const by = (f) => cfg.stages.filter(f).map((s) => s.id).join(', ') || 'none';
   const gates = Object.keys(cfg.gates).map((g) => `${g} ${gateProblems(run, g).length ? 'not approved' : 'approved'}`).join(', ');
@@ -420,6 +431,7 @@ function beginStage(stageId) {
   for (const s of running) run.state.stages[s.id].ranWith = [...new Set([...(run.state.stages[s.id].ranWith || []), stage.id])];
   run.state.stages[stage.id] = st;
   save(run);
+  track(run, tickets.statusOfStage(stage.id), { stage: stage.id, why: `stage ${stage.id} began (${kind})` });
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
   console.log(`Instructions for stage ${stage.id} (part of the team's skill; follow them):\n${instructions}`);
@@ -470,10 +482,15 @@ function endStage(stageId) {
   if (flags.length) problems.push(`the role raised ${flags.length} flag(s) for review: ${flags.join(', ')}`);
   if (problems.length) {
     st.status = 'failed'; save(run);
+    track(run, undefined, { stage: stage.id, why: `stage ${stage.id} failed its checks` });
     fail(`Stage ${stage.id} failed its checks:\n- ${problems.join('\n- ')}`);
   }
   st.status = 'done'; if (stage.verdict) st.verdict = verdict; run.state.logCount = Math.max(run.state.logCount || 0, logLines(run).length); save(run);
   writeJson(path.join(run.dir, 'receipts', `${stage.id}.json`), { stage: stage.id, role: stage.role, changed, changedBefore: st.changedBefore || [], handoff: stage.writes ? artifactSha(run, `handoffs/${stage.writes}.json`) : null, retries: st.retries, fixCycles: st.fixCycles, ...(said ? { reply: said } : {}), ...(stage.verdict ? { verdict } : {}), ...(mates.length ? { ranWith: st.ranWith } : {}) });
+  // The ticket goes back when a verdict is "fail", waits for the user at a gate that is not approved yet, and otherwise keeps its status.
+  const waits = stage.gateAfter && gateProblems(run, stage.gateAfter).length > 0;
+  track(run, verdict === 'fail' ? (stage.id === 'qa' ? 'QA_FAILED' : 'REVIEW_CHANGES') : waits ? `${stage.gateAfter.toUpperCase()}_REVIEW` : undefined,
+    { stage: stage.id, why: `stage ${stage.id} ended${stage.verdict ? `, verdict ${verdict}` : ''}`, ...(waits && verdict !== 'fail' ? { with: 'user' } : {}) });
   console.log(`Stage ${stage.id} passed its checks. ${changed.length} file(s) changed.`);
   if (said) console.log(said.unchecked ? `Reply length not checked: ${said.unchecked}.` : `Reply: ${said.chars} of ${cfg.replyLimit} characters${said.over ? ', over the limit. Recorded, not refused' : ''}.`);
   if (stage.verdict) console.log(verdict === 'pass' ? 'Verdict: pass.' : 'Verdict: fail. The stages after this one wait, and the run cannot be accepted, until it passes. Show the user the findings, begin again the stage of the role that did the work, then begin this stage again.');
@@ -484,8 +501,14 @@ function endStage(stageId) {
 const commands = {
   start(...rest) {
     const solo = rest.includes('--solo'), at = rest.indexOf('--models'), tier = at >= 0 ? rest[at + 1] : undefined;
+    const tk = rest.indexOf('--ticket'), ticket = tk >= 0 ? rest[tk + 1] : undefined;
     if (solo && !cfg.solo) fail('This pack has no solo mode. It runs only as an installed plugin.', 64);
-    if (rest.length !== (solo ? 1 : 0) + (at >= 0 ? 2 : 0) || (at >= 0 && (!cfg.models || !['fable', 'opus', 'sonnet', 'haiku'].includes(tier)))) fail(`Usage: start${cfg.solo ? ' [--solo]' : ''}${cfg.models ? ' [--models <tier>]' : ''}`, 64);
+    if (rest.length !== (solo ? 1 : 0) + (at >= 0 ? 2 : 0) + (tk >= 0 ? 2 : 0) || (at >= 0 && (!cfg.models || !['fable', 'opus', 'sonnet', 'haiku'].includes(tier))) || (tk >= 0 && !tickets.ID.test(ticket || ''))) fail(`Usage: start${cfg.solo ? ' [--solo]' : ''}${cfg.models ? ' [--models <tier>]' : ''} [--ticket <ticket id>]`, 64);
+    if (ticket) {
+      if (!tickets.exists(project, ticket)) fail(`There is no ticket "${ticket}". Make it first with: ticket new ${ticket} --title <words>. No run was started.`);
+      let t; try { t = tickets.stateOf(project, ticket); } catch (e) { fail(`No run was started: ${e.message}. Stop and tell the user.`); }
+      if (t.status === 'DONE' || t.status === 'CLOSED') fail(`Ticket ${ticket} is ${t.status}. A finished ticket gets no new run; make a new ticket for new work. No run was started.`);
+    }
     const mode = solo ? '--solo' : undefined;
     // A pack that commits works only in a repository the user made (D59). The script never creates one.
     if (cfg.commits && !fs.existsSync(path.join(project, '.git'))) fail('This folder is not a git repository, and this pack commits its work. Stop and tell the user; do not create a repository.');
@@ -494,8 +517,9 @@ const commands = {
     const dir = path.join(runsDir, id);
     for (const d of ['handoffs', ...(cfg.roleHandoffs ? ['inbox'] : []), 'approvals', 'receipts', 'flags', 'snapshots', 'log']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     const sandbox = sandboxCheck();
-    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
+    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), ...(ticket ? { ticket } : {}), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
     fs.writeFileSync(activeFile, `${id}\n`);
+    if (ticket) track({ id, state: { ticket, stages: {} } }, undefined, { why: `run ${id} started` });
     // The run folder is the pack's working record, not part of the project's history. It is left out of git through the
     // repository's own exclude file, which is not committed; the project's .gitignore is not touched.
     const info = path.join(project, '.git', 'info'), exclude = path.join(info, 'exclude');
@@ -506,6 +530,7 @@ const commands = {
       }
     } catch (e) { console.log(`Note: .agent-team/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
     console.log(`Sandbox at start: ${sandbox.state} (${sandbox.why}).`);
+    if (ticket) console.log(`Ticket ${ticket}: this run is recorded under it. Its status follows the run; you do not set it.`);
     console.log(`Run ${id} started.\nRun folder: ${path.relative(project, dir).split(path.sep).join('/')}\nStages: ${cfg.stages.map((s) => s.id).join(' -> ')}`);
     if (layers?.active) console.log(`Policy layers in effect: ${layers.notes.length} change(s), ${layers.pending.length} request(s) waiting for the user's approval. Run \`policy\` to list them, and tell the user about any request that is waiting.`);
     if (tier) commands.models(tier);
@@ -536,6 +561,7 @@ const commands = {
     rec.approvals.push({ by, sha: now.file, work: now.work, time: new Date().toISOString() });
     writeJson(file, rec);
     const left = gateProblems(run, gateId);
+    if (!left.length) track(run, `${gateId.toUpperCase()}_APPROVED`, { by, why: `gate ${gateId} approved` });
     console.log(left.length ? `Recorded. Still needed: ${left.join('; ')}` : `Gate ${gateId} is approved.`);
   },
   gate(gateId) {
@@ -614,6 +640,7 @@ const commands = {
     if (!made.ok) { git('reset', '-q', '--', ...files); fail(`The commit failed, and the files were unstaged. ${made.err || made.out.trim()}\nIf no identity is set, stop and tell the user: git settings are theirs.`); }
     const sha = git('rev-parse', 'HEAD').out.trim();
     run.state.commit = { sha, files, branch, time: new Date().toISOString() }; save(run);
+    track(run, 'READY_FOR_USER', { with: 'user', why: `committed on ${branch} as ${sha.slice(0, 12)}; nothing was pushed` });
     console.log(`Committed ${files.length} file(s) on ${branch} as ${sha.slice(0, 12)}. Nothing was pushed.`);
   },
   accept(...rest) {
@@ -646,6 +673,7 @@ const commands = {
     problems.push(...auditProblems(run));
     if (problems.length) fail(`The run cannot be accepted:\n- ${problems.join('\n- ')}`);
     run.state.status = 'accepted'; run.state.finished = new Date().toISOString(); save(run);
+    track(run, 'DONE', { with: '', why: `run ${run.id} accepted` });
     fs.rmSync(activeFile);
     const together = overlaps(run);
     if (cfg.stages.some((s) => s.group)) console.log(together.length ? `Ran at the same time: ${together.join('; ')}` : 'No stages ran at the same time in this run. Do not tell the user that any did.');
@@ -658,6 +686,7 @@ const commands = {
   abort() {
     const run = current();
     run.state.status = 'aborted'; run.state.finished = new Date().toISOString(); save(run);
+    track(run, 'ABORTED', { with: '', why: `run ${run.id} stopped` });
     fs.rmSync(activeFile);
     console.log(`Run ${run.id} stopped. Its folder is kept.`);
   },
@@ -754,6 +783,58 @@ const commands = {
     if (!out.models) console.log('  No models.json in the run folder, so the model of each role was not checked against a choice.');
     else console.log(out.models.mismatches.length ? `  Model check: ${out.models.mismatches.length} difference(s) from the recorded choice. Show the user each one:\n${out.models.mismatches.map((m) => `    ${m}`).join('\n')}` : `  Model check: every role ran on the tier recorded for it (${Object.entries(out.models.chosen).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     console.log(`Written to ${path.relative(project, path.join(run.dir, 'usage.json')).split(path.sep).join('/')}`);
+  },
+  ticket(action, id, ...rest) {
+    // The team's record of its tickets, under .agent-team/records/. Words only on the command line; a title is plain words.
+    const usage = 'Usage: ticket new [<ticket id>] --title <words> | ticket set <ticket id> <title | priority | size> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
+    const text = (words, max) => { const t = tickets.clean(words.join(' '), max); if (hasSecret(t)) fail('That text holds what looks like a secret. Nothing was recorded.'); return t; };
+    if (action === 'new') {
+      const all = [id, ...rest].filter((x) => x !== undefined), at = all.indexOf('--title');
+      if (at < 0 || at > 1) fail(usage, 64);
+      const title = text(all.slice(at + 1), 120), given = at === 1 ? all[0] : tickets.idFromTitle(title);
+      if (title.length < 3) fail('Give the ticket a title of at least three characters: ticket new [<ticket id>] --title <words>', 64);
+      if (!tickets.ID.test(given)) fail(`"${given}" cannot be a ticket id. Use letters, digits, dots, hyphens and underscores, starting with a letter or a digit, at most 80 characters.`, 64);
+      if (tickets.exists(project, given)) fail(`Ticket ${given} already exists. Nothing was recorded.`);
+      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title }, why: 'ticket made' });
+      console.log(`Ticket ${given} made: "${title}". Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
+      return;
+    }
+    if (!['set', 'move', 'close', 'show'].includes(action) || !tickets.ID.test(id || '')) fail(usage, 64);
+    if (!tickets.exists(project, id)) fail(`There is no ticket "${id}".`);
+    const t = tickets.stateOf(project, id);
+    if (action === 'show') {
+      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
+      for (const e of tickets.events(project, id).slice(-10)) console.log(`  ${e.time} ${e.from && e.from !== e.to ? `${e.from} -> ${e.to}` : e.to}${e.by ? `, by ${e.by}` : ''}${e.why ? `: ${e.why}` : ''}`);
+      return;
+    }
+    if (action === 'set') {
+      const [field, ...words] = rest, value = field === 'title' ? text(words, 120) : (words[0] || '');
+      const ok = field === 'title' ? value.length >= 3 : field === 'priority' ? tickets.PRIORITIES.includes(value) && words.length === 1 : field === 'size' ? tickets.SIZES.includes(value) && words.length === 1 : false;
+      if (!ok) fail(`Usage: ticket set <ticket id> title <words> | priority <${tickets.PRIORITIES.join(' | ')}> | size <${tickets.SIZES.join(' | ')}>`, 64);
+      tickets.record(project, id, { by: 'orchestrator', set: { [field]: value }, why: `${field} set` });
+      console.log(`Ticket ${id}: ${field} is now ${value}.`);
+      return;
+    }
+    if (action === 'move') {
+      const at = rest.indexOf('--why'), why = at >= 0 ? text(rest.slice(at + 1), 500) : '';
+      if (rest.length < 1 || (at >= 0 && at !== 1) || (at < 0 && rest.length !== 1) || (at >= 0 && why.length < 3)) fail(usage, 64);
+      let to; try { to = tickets.moveTarget(t, rest[0]); } catch (e) { fail(`Nothing was recorded: ${e.message}.`); }
+      tickets.record(project, id, { to, by: 'orchestrator', why: why || (rest[0] === 'RESUME' ? 'resumed' : ''), ...(to === 'WAITING_FOR_USER' ? { with: 'user' } : {}) });
+      console.log(`Ticket ${id}: ${t.status} -> ${to}.`);
+      return;
+    }
+    // close
+    if (rest.length) fail(usage, 64);
+    if (!['DONE', 'ABORTED', 'NEW'].includes(t.status)) fail(`Ticket ${id} is ${t.status}. A ticket is closed when its run was accepted (DONE), when it was stopped (ABORTED), or before any work began (NEW). Nothing was recorded.`);
+    if (fs.existsSync(activeFile) && current().state.ticket === id) fail(`Ticket ${id} has a run that is still active. Finish it with accept, or stop it with abort. Nothing was recorded.`);
+    tickets.record(project, id, { to: 'CLOSED', by: 'orchestrator', with: '', why: `closed from ${t.status}` });
+    console.log(`Ticket ${id} is closed. Its status log and its runs are kept.`);
+  },
+  board(...rest) {
+    // Reads every ticket's status log. With no option it writes nothing. `--rebuild` writes the tracker again from those logs.
+    if (rest.length > 1 || (rest.length && rest[0] !== '--rebuild')) fail('Usage: board [--rebuild]', 64);
+    if (rest[0] === '--rebuild') { tickets.rebuild(project); console.log(`The tracker was built again from the status logs: ${path.relative(project, tickets.trackerFile(project)).split(path.sep).join('/')}`); return; }
+    console.log(tickets.board(project));
   },
   policy() {
     if (!layers) { console.log('This copy of the pack has no hook policy, so no policy layers apply.'); return; }

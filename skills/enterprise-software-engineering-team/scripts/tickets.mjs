@@ -1,0 +1,158 @@
+// The team's records of its tickets: one status log for each ticket, and a tracker built from those logs.
+// Used by run.mjs only. Nothing here calls a model or the network.
+//
+// One rule decides the shape: a record that can be worked out is generated, not kept. So the script keeps one file
+// for each ticket, `tickets/<id>/status.jsonl`, with one line for each event. A ticket's state now,
+// the tracker and the board are all worked out from those lines, and the tracker can be deleted and built again.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+export const PRIORITIES = ['P1', 'P2', 'P3'];
+export const SIZES = ['S', 'M', 'L'];
+/** States a person or the orchestrator may put a ticket in. Every other state is set by the run script as the run moves. */
+export const SIDE = ['WAITING_FOR_USER', 'BLOCKED'];
+const FINAL = ['DONE', 'ABORTED', 'CLOSED'];
+/** The status of a ticket while a stage is running. A stage this table does not name gives IN_PROGRESS. */
+const STAGE_STATUS = {
+  onboarding: 'REQUIREMENTS', requirements: 'REQUIREMENTS',
+  design: 'DESIGN', 'db-assessment': 'DESIGN', 'db-design': 'DESIGN', 'db-alignment': 'DESIGN', 'test-plan': 'DESIGN',
+  backend: 'IN_DEV', frontend: 'IN_DEV', infrastructure: 'IN_DEV',
+  'db-review': 'IN_REVIEW', 'security-review': 'IN_REVIEW',
+  qa: 'IN_QA',
+};
+export const statusOfStage = (id) => (Object.hasOwn(STAGE_STATUS, id) ? STAGE_STATUS[id] : 'IN_PROGRESS');
+
+export const recordsDir = (project) => path.join(project, '.agent-team', 'records');
+const ticketsDir = (project) => path.join(recordsDir(project), 'tickets');
+const logFile = (project, id) => path.join(ticketsDir(project), id, 'status.jsonl');
+export const trackerFile = (project) => path.join(recordsDir(project), 'TRACKER.md');
+
+export const exists = (project, id) => ID.test(id) && fs.existsSync(logFile(project, id));
+
+/** A title or a reason as it is stored: one line, no control characters, at most `max` characters. */
+export const clean = (text, max) => String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** A ticket id made from the date and a short title. No counter: the records folder is local, so two machines would give out the same number. */
+export function idFromTitle(title, now = new Date()) {
+  const slug = clean(title, 200).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return slug ? `${now.toISOString().slice(0, 10)}-${slug}` : '';
+}
+
+/** Every event of a ticket, oldest first. Throws when a line cannot be read: a damaged log is reported, never guessed at. */
+export function events(project, id) {
+  const out = [];
+  const lines = fs.readFileSync(logFile(project, id), 'utf8').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    let e;
+    try { e = JSON.parse(lines[i]); } catch { throw new Error(`line ${i + 1} of the status log of ticket ${id} is not valid JSON`); }
+    if (!e || typeof e !== 'object' || typeof e.to !== 'string' || typeof e.time !== 'string') throw new Error(`line ${i + 1} of the status log of ticket ${id} has no status or no time`);
+    out.push(e);
+  }
+  if (!out.length) throw new Error(`the status log of ticket ${id} is empty`);
+  return out;
+}
+
+/** The ticket as it stands now, worked out from its events. */
+export function stateOf(project, id) {
+  const all = events(project, id);
+  const t = { id, title: id, priority: '', size: '', status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
+  for (const e of all) {
+    // `before` is the status to go back to from a side state.
+    if (SIDE.includes(e.to) && !SIDE.includes(t.status)) t.before = t.status;
+    t.status = e.to; t.updated = e.time;
+    if (typeof e.with === 'string') t.with = e.with;
+    if (typeof e.run === 'string') t.run = e.run;
+    // A loop is one time the work was sent back: counted from the log itself, so it cannot differ from it.
+    if (e.to === 'REVIEW_CHANGES' && e.from !== e.to) t.review++;
+    if (e.to === 'QA_FAILED' && e.from !== e.to) t.qa++;
+    for (const k of ['title', 'priority', 'size']) if (e.set && typeof e.set[k] === 'string') t[k] = e.set[k];
+  }
+  return t;
+}
+
+/** Adds one event to a ticket's log and builds the tracker again. `to` left out keeps the status. Returns the ticket's new state. */
+export function record(project, id, { to, ...rest }) {
+  if (!ID.test(id)) throw new Error(`"${id}" is not a ticket id`);
+  const file = logFile(project, id), isNew = !fs.existsSync(file);
+  if (isNew && to !== 'NEW') throw new Error(`ticket ${id} does not exist`);
+  const from = isNew ? '' : stateOf(project, id).status;
+  const e = { time: new Date().toISOString(), ticket: id, from, to: to || from };
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== '') e[k] = v;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify(e)}\n`);
+  rebuild(project);
+  return stateOf(project, id);
+}
+
+/** Every ticket that has a status log: `{ tickets, damaged }`. A ticket whose log cannot be read is listed apart, with the reason. */
+export function all(project) {
+  const dir = ticketsDir(project), tickets = [], damaged = [];
+  if (!fs.existsSync(dir)) return { tickets, damaged };
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!ID.test(name) || !fs.existsSync(logFile(project, name))) continue;
+    try { tickets.push(stateOf(project, name)); } catch (e) { damaged.push({ id: name, why: e.message }); }
+  }
+  return { tickets, damaged };
+}
+
+const cell = (s) => String(s === 0 ? '0' : s || '–').replace(/\|/g, '\\|');
+const when = (iso) => String(iso).slice(0, 16).replace('T', ' ');
+
+/** The tracker's text, from every ticket's log. */
+export function trackerText(project) {
+  const { tickets, damaged } = all(project);
+  const open = tickets.filter((t) => t.status !== 'CLOSED'), closed = tickets.filter((t) => t.status === 'CLOSED');
+  const row = (t) => `| ${[t.id, t.priority, t.title, t.size, t.status, t.with, t.review, t.qa, when(t.updated)].map(cell).join(' | ')} |`;
+  const head = '| Ticket | Priority | Title | Size | Status | With | Review loops | QA loops | Updated (UTC) |\n|---|---|---|---|---|---|---|---|---|';
+  const log = [];
+  for (const t of tickets) for (const e of events(project, t.id)) log.push(e);
+  log.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+  const out = ['# Tracker', '', 'Generated by the run script from each ticket\'s status log. Do not edit this file: the next status change writes it again.', '', '## Open tickets', ''];
+  out.push(open.length ? `${head}\n${open.map(row).join('\n')}` : 'None.');
+  out.push('', '## Closed tickets', '', closed.length ? `${head}\n${closed.map(row).join('\n')}` : 'None.');
+  if (damaged.length) out.push('', '## Tickets whose status log cannot be read', '', ...damaged.map((d) => `- ${d.id}: ${d.why}`));
+  out.push('', '## Activity, newest first (the last 50 events)', '');
+  out.push(log.length ? log.slice(0, 50).map((e) => `- ${when(e.time)} ${e.ticket}: ${e.from && e.from !== e.to ? `${e.from} → ${e.to}` : e.to}${e.by ? `, by ${cell(e.by)}` : ''}${e.why ? `. ${cell(e.why)}` : ''}`).join('\n') : 'None.');
+  return `${out.join('\n')}\n`;
+}
+
+export function rebuild(project) {
+  fs.mkdirSync(recordsDir(project), { recursive: true });
+  fs.writeFileSync(trackerFile(project), trackerText(project));
+}
+
+/** The board: at most 15 lines, for the start of a session. It reads; it writes nothing. */
+export function board(project, now = Date.now()) {
+  const { tickets, damaged } = all(project);
+  if (!tickets.length && !damaged.length) return 'No tickets yet. Make one with: ticket new <id> --title <words>';
+  const list = (ts, f) => { const x = ts.map(f); return x.length > 5 ? `${x.slice(0, 5).join('; ')}; and ${x.length - 5} more` : x.join('; '); };
+  const pick = (f) => tickets.filter(f);
+  const lines = [];
+  const add = (label, ts, f = (t) => `${t.id} (${t.status})`) => { if (ts.length) lines.push(`${label}: ${list(ts, f)}`); };
+  add('Waits for the user\'s approval', pick((t) => t.status.endsWith('_REVIEW')));
+  add('Waits for the user', pick((t) => t.status === 'WAITING_FOR_USER' || t.status === 'READY_FOR_USER'));
+  add('Blocked or sent back', pick((t) => ['BLOCKED', 'REVIEW_CHANGES', 'QA_FAILED'].includes(t.status)));
+  add('In progress', pick((t) => !FINAL.includes(t.status) && t.status !== 'NEW' && !t.status.endsWith('_REVIEW') && !['WAITING_FOR_USER', 'READY_FOR_USER', 'BLOCKED', 'REVIEW_CHANGES', 'QA_FAILED'].includes(t.status)), (t) => `${t.id} (${t.status}${t.with ? `, with ${t.with}` : ''})`);
+  add('Not started', pick((t) => t.status === 'NEW'), (t) => t.id);
+  add('Stopped, not closed', pick((t) => t.status === 'ABORTED'), (t) => t.id);
+  const week = now - 7 * 24 * 3600 * 1000;
+  add('Finished in the last 7 days', pick((t) => (t.status === 'DONE' || t.status === 'CLOSED') && Date.parse(t.updated) >= week), (t) => t.id);
+  if (damaged.length) lines.push(`Status log cannot be read: ${list(damaged, (d) => d.id)}. Tell the user.`);
+  if (!lines.length) lines.push('Every ticket is closed, and none was finished in the last 7 days.');
+  return [`Board: ${tickets.filter((t) => t.status !== 'CLOSED').length} open ticket(s), ${tickets.filter((t) => t.status === 'CLOSED').length} closed.`, ...lines].slice(0, 15).join('\n');
+}
+
+/** Whether a ticket may be moved to a side state, or back from one. Returns the new status, or throws with the reason. */
+export function moveTarget(t, word) {
+  if (word === 'RESUME') {
+    if (!SIDE.includes(t.status)) throw new Error(`ticket ${t.id} is ${t.status}, not waiting or blocked, so there is nothing to resume`);
+    return t.before || 'NEW';
+  }
+  if (!SIDE.includes(word)) throw new Error(`a ticket is moved by hand only to ${SIDE.join(' or ')}, or back with RESUME. Every other status is set by the run script as the run moves`);
+  if (FINAL.includes(t.status)) throw new Error(`ticket ${t.id} is ${t.status}; it cannot be moved`);
+  if (t.status === word) throw new Error(`ticket ${t.id} is already ${word}`);
+  return word;
+}
+export const isFinal = (status) => FINAL.includes(status);
