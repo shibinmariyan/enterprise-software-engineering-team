@@ -322,6 +322,8 @@
     "^(rg|grep)\\b.*\\s--pre(=|\\s|$)",
     "^git\\s.*\\s(-O\\S*|--open-files-in-pager(=\\S*)?|--ext-diff|--upload-pack(=\\S*)?|--receive-pack(=\\S*)?|--exec(=\\S*)?)(\\s|$)",
     "^sort\\b.*\\s--compress-program(=|\\s)",
+    "^(vi|vim|nvim|ex|view|vimdiff|gvim|rvim|rview)\\b.*\\s(-c|--cmd|-S|-s|\\+[^0-9\\s]\\S*)(\\s|=|$)",
+    "^(tar|gtar|bsdtar)\\b.*\\s(--to-command|--checkpoint-action|--use-compress-program|--rsh-command|--info-script|--new-volume-script|-I|-F)(=|\\s|$)",
     "^git config\\b.*(alias\\.|core\\.(hooksPath|pager|editor|sshCommand|fsmonitor))"
   ],
   "pack": "enterprise-software-engineering-team",

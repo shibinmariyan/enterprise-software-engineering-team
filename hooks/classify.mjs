@@ -136,7 +136,60 @@ export function writeTargets(command) {
   return out.filter((t) => t && t !== '/dev/null' && !/^&?[0-9]$/.test(t));
 }
 
-const WRAPPERS = new Set(['command', 'exec', 'time', 'nohup', 'nice', 'ionice', 'env', 'timeout', 'stdbuf', 'setsid', 'builtin']);
+const WRAPPERS = new Set(['command', 'exec', 'time', 'nohup', 'nice', 'ionice', 'env', 'timeout', 'stdbuf', 'setsid', 'builtin', 'busybox', 'toybox']);
+
+// Interpreters that take code on the command line. For each: the short options that take code (`inline`), the short
+// option after which the rest belongs to a module or a file (`stop`), the short options that take a value (`value`),
+// and those of them whose value may be the next word (`next`).
+const INTERPRETERS = [
+  { re: /^(python|pypy)[0-9.]*$/, inline: 'c', stop: 'm', value: 'WXQ', next: 'WXQ' },
+  { re: /^(node|nodejs|bun)$/, inline: 'ep', stop: '', value: 'rC', next: 'rC' },
+  { re: /^perl[0-9.]*$/, inline: 'eE', stop: '', value: 'IMmFixCl0DV', next: 'IF' },
+  { re: /^ruby[0-9.]*$/, inline: 'e', stop: '', value: 'IrCEFKTWxi0', next: 'IrCEF' },
+  { re: /^php[0-9.]*$/, inline: 'rBRE', stop: 'fF', value: 'cdztS', next: 'cdztS' },
+  { re: /^deno$/, inline: '', stop: '', value: '', next: '', word: 'eval' },
+];
+const LONG_INLINE = new Set(['--eval', '--print', '--run', '--process-begin', '--process-code', '--process-end']);
+
+/**
+ * True when the words start an interpreter with code written on the command line: an inline-code option anywhere
+ * among its options, before its first plain word, alone or inside a group of short options (`-Bc`, `-pe`, `-we`).
+ * The word after a long option with no `=` may be that option's value, so it is passed over and reading goes on:
+ * a doubt counts as inline code.
+ */
+export function inlineCode(w) {
+  const spec = INTERPRETERS.find((x) => x.re.test(w[0] || ''));
+  if (!spec) return false;
+  for (let i = 1; i < w.length; i++) {
+    const a = w[i];
+    if (a === '--') return false;
+    if (!a.startsWith('-') || a === '-') return a === spec.word;
+    if (a.startsWith('--')) {
+      if (LONG_INLINE.has(a.split('=')[0])) return true;
+      if (!a.includes('=') && w[i + 1] && !w[i + 1].startsWith('-')) i++;
+      continue;
+    }
+    for (let j = 1; j < a.length; j++) {
+      if (spec.inline.includes(a[j])) return true;
+      if (spec.stop.includes(a[j])) return false;
+      if (spec.value.includes(a[j])) { if (j === a.length - 1 && spec.next.includes(a[j])) i++; break; }
+    }
+  }
+  return false;
+}
+
+/** True when a sed command's own script runs a program: the `e` command, or the `e` flag of `s`. A script file (`-f`) is not read. */
+export function sedRuns(w) {
+  if (w[0] !== 'sed' && w[0] !== 'gsed') return false;
+  const args = w.slice(1), scripts = [];
+  args.forEach((a, i) => {
+    if (a === '-e' || a === '--expression') scripts.push(args[i + 1] || '');
+    else if (a.startsWith('--expression=')) scripts.push(a.slice(13));
+    else if (/^-[a-zA-Z]*e./.test(a) && !a.startsWith('--')) scripts.push(a.slice(a.indexOf('e') + 1));
+  });
+  if (!scripts.length) scripts.push(args.find((a) => !a.startsWith('-')) || '');
+  return scripts.some((x) => /(^|[;{}!\d$\/,]\s*)e(\s|;|}|$)/.test(x) || /s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[a-zA-Z0-9]*e/.test(x));
+}
 const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // git options that come before the subcommand and take a separate value
 const GIT_VALUE_OPTS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
@@ -170,6 +223,7 @@ export function normalise(seg) {
     }
     w = ['git', ...w.slice(i)];
   }
+  if (inlineCode(w) || sedRuns(w)) opaque = true;
   return { text: w.join(' '), opaque };
 }
 

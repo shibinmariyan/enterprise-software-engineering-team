@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verify, baseline, mark, busy, hadToken, readActive, setActive, clearActive } from './protect.mjs';
 import { makeClassifier, segments, normalise, pathWords, couldBe, hasSubstitution, writeTargets } from './classify.mjs';
 import { effective, mergedPolicy, viewOfPolicy, PROJECT_FILE } from '../skills/enterprise-software-engineering-team/scripts/policy-layers.mjs';
 
@@ -174,6 +175,10 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     // A role's command substitution would run before the hook could read what it gives. Refused, not asked: the user cannot see it either.
     if (caller !== 'orchestrator' && hasSubstitution(String(args.command ?? ''))) return deny('A role\'s shell command may not hold a command substitution (`$(...)` or backticks): the hook cannot read what it would give. Run the inner command on its own first, then use its result.');
     if (touchesRun && /\bfiles\s+allow\b/.test(plain)) return deny('`files allow` is the user\'s alone, run in a terminal. Tell the user which file the role needs and why, show the exact command, and wait.');
+    // An approval, and leaving a stage out, are the user's decisions. The main session never records one (F3).
+    const own = /run\.mjs\s+(approve|skip|prune|allow-unsandboxed)(\s|$)/.exec(plain);
+    if (touchesRun && own) return deny(`\`${own[1]}\` is the user's alone, run in a terminal. Show the user what is to be decided and the exact command, and wait. Do not run it for them, whatever they said in the chat.`);
+    if (touchesRun && /\bclear-tamper\b/.test(plain)) return deny('`clear-tamper` is the user\'s alone, run in a terminal. Show the user what the run script printed and the exact command, and wait.');
     if (touchesRun && /\baccept\b[^;|&]*--allow\b/.test(plain)) return deny('`accept --allow` is the user\'s alone, run in a terminal. Show the user the file\'s diff and the exact command, and wait.');
     // The orchestrator may run the run script, as one plain command and nothing else.
     if (touchesRun && !/^\s*node\s+[^\s;|&<>$`()]*run\.mjs(\s+[\p{L}\p{N}._@:-]+)*\s*$/u.test(plain)) return deny('The run folder is changed only by the pack\'s run script, called as one plain command.');
@@ -305,13 +310,15 @@ function main() {
     let run = null;
     try { run = fs.readFileSync(path.join(runsDir, 'ACTIVE'), 'utf8').trim() || null; } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (run && !/^[A-Za-z0-9-]+$/.test(run)) throw new Error('bad run id');
+    // The run noted outside the project (protect.mjs). When it differs from `ACTIVE`, that run's files are not read: the call is refused below.
+    const noted = readActive(projectDir, policy.pack), mismatch = Boolean(noted && noted.run !== run);
     let state = null;
-    if ((policy.commit || policy.handoffs) && run) {
+    if ((policy.commit || policy.handoffs) && run && !mismatch) {
       // A run record that cannot be read blocks the call, like any other failure here.
       const record = JSON.parse(fs.readFileSync(path.join(runsDir, run, 'run.json'), 'utf8'));
       state = { stages: record.stages || {}, approvedFiles: record.approvedFiles || null, ...(policy.commit ? { branch: branchOf(projectDir) } : {}) };
     }
-    if (policy.models && run) {
+    if (policy.models && run && !mismatch) {
       // The table the run script wrote. Missing is not an error here: the decision says to run `models` first. A file that is there and cannot be read blocks.
       let models = null;
       try { models = JSON.parse(fs.readFileSync(path.join(runsDir, run, 'models.json'), 'utf8')).roles || null; } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -321,6 +328,49 @@ function main() {
     const packRoot = fs.realpathSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
     const home = os.homedir();
     const packRoots = [packRoot, ...(home && packRoot.startsWith(`${home}/`) ? ['~', '$HOME', '${HOME}'].map((h) => h + packRoot.slice(home.length)) : [])];
+    // After a call. Nothing is decided here: the files a role must not change are compared with their record (protect.mjs).
+    const event = input.hook_event_name || 'PreToolUse';
+    const watched = input.tool_name === 'Bash' || EDIT_TOOLS.has(input.tool_name);
+    const callId = input.tool_use_id || crypto.createHash('sha256').update(JSON.stringify(input.tool_input ?? null)).digest('hex').slice(0, 24);
+    const isRole = typeof input.agent_type === 'string' && input.agent_type.startsWith(`${policy.pack}:`);
+    const found = (files, by) => {
+      if (!mark(projectDir, policy.pack, run, files, by)) return;
+      audit(path.join(runsDir, run), { time: new Date().toISOString(), caller: by, tool: 'tamper-check', categories: [], decision: 'tampered', files: files.slice(0, 50) });
+    };
+    // The run noted outside the project. When it names a run and `ACTIVE` is gone or names another, `ACTIVE` was changed
+    // by something other than the run script: every call is refused and that run is marked, until the user clears it.
+    const ended = !isRole && run === null && /run\.mjs\s+(accept|abort|reset)(\s|$)/.test(String(input.tool_input?.command ?? ''));
+    if (mismatch) {
+      if (event !== 'PreToolUse') {
+        // Inside the sandbox the run script cannot remove the note when it ends a run, so the hook does, for the main session's own call.
+        if (ended && hadToken(projectDir, policy.pack, noted.run, callId)) { busy(projectDir, policy.pack, noted.run, callId, null); clearActive(projectDir, policy.pack); }
+        return;
+      }
+      const who = isRole ? input.agent_type.slice(policy.pack.length + 1) : 'orchestrator', file = `.agent-team/runs/${policy.pack}/ACTIVE`;
+      if (mark(projectDir, policy.pack, noted.run, [file], who) && fs.existsSync(path.join(runsDir, noted.run, 'log'))) {
+        try { audit(path.join(runsDir, noted.run), { time: new Date().toISOString(), caller: who, tool: 'tamper-check', categories: [], decision: 'tampered', files: [file] }); } catch { /* the run folder is gone */ }
+      }
+      say('deny', `Run ${noted.run} is noted as active, and ${file} ${run ? `now names ${run}` : 'is gone'}. Only the pack's run script changes that file, so the run is marked as tampered and every call is refused. Stop and tell the user. The user runs \`clear-tamper\` with the pack's run script, in a terminal of their own.`);
+      return;
+    }
+    if (event !== 'PreToolUse') {
+      if (run && !noted && !isRole) setActive(projectDir, policy.pack, run);
+      if (!run || !watched) return;
+      const who = isRole ? input.agent_type.slice(policy.pack.length + 1) : 'orchestrator';
+      if (hadToken(projectDir, policy.pack, run, callId)) {
+        // A call that was allowed to change the files has ended: the record is brought up to date, unless the files had
+        // already been changed by something else. A change made by another call during this one is not told apart.
+        const before = verify(projectDir, policy.pack, run);
+        const left = busy(projectDir, policy.pack, run, callId, null);
+        if (before.state === 'tampered') { if (!before.marked) found(before.files, who); } else if (!left.some((t) => t.kind === 'main')) baseline(projectDir, policy.pack, run);
+        return;
+      }
+      const v = verify(projectDir, policy.pack, run);
+      if (v.state === 'tampered' && !v.marked) found(v.files, who);
+      // The first record of a run that the main session started inside the sandbox, where the run script cannot write it.
+      if (v.state === 'none' && !isRole) baseline(projectDir, policy.pack, run);
+      return;
+    }
     // The policy layers: the organisation's file, the project's file and the user's approvals, applied over the pack's own policy.
     // A layer file that cannot be read or breaks a rule blocks every call the pack governs, and names the problem.
     const eff = effective(viewOfPolicy(policy), policy.pack, projectDir);
@@ -331,6 +381,12 @@ function main() {
       if (d) d = { ...d, decision: 'deny', reason: `A policy layer file has a problem, so ${policy.pack} blocks the call until the user fixes it: ${eff.problems.slice(0, 3).join(' | ')}${eff.problems.length > 3 ? ` | and ${eff.problems.length - 3} more` : ''}. The run script's \`policy\` command lists all of it.` };
     } else d = decide(mergedPolicy(policy, eff), ...args);
     if (!d) return;
+    if (run && watched && d.decision !== 'deny') {
+      const v = verify(projectDir, policy.pack, run);
+      if (v.state === 'tampered') { if (!v.marked) found(v.files, d.caller); }
+      else if (d.caller === 'orchestrator') busy(projectDir, policy.pack, run, callId, { kind: 'main' });
+      else if (d.categories.includes('handoff')) busy(projectDir, policy.pack, run, callId, { kind: 'file', file: path.relative(projectDir, realParent(path.resolve(projectDir, String(input.tool_input?.file_path ?? '')))).split(path.sep).join('/') });
+    }
     if (run) {
       audit(path.join(runsDir, run), {
         time: new Date().toISOString(), caller: d.caller, tool: input.tool_name, categories: d.categories, decision: d.decision,

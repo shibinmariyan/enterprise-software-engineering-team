@@ -174,7 +174,7 @@ JARVIS runs the stages in order:
 2. GRIOT writes requirements and acceptance criteria.
 3. VISION designs, and JOCASTA assesses the database.
 4. KAREN writes the test plan.
-5. **You approve the plan.**
+5. **You approve the plan.** JARVIS prints the `approve` command and waits. You run it yourself, in a terminal that Claude Code did not start. The team cannot run it.
 6. The developers build.
 7. E.D.I.T.H. does the security review and code review.
 8. KAREN runs the QA.
@@ -260,6 +260,10 @@ The team keeps a record of each task as a ticket, so that a later session can se
 | `ticket close <id>` | Closes a ticket that is `DONE`, `ABORTED` or `NEW`. The status log and the runs are kept |
 | `files` | Prints the approved file list of the run, and what is planned and not changed yet |
 | `files allow <file> [<file> ...]` | Adds one file to the list for this run. Yours alone, in a terminal |
+| `approve <gate> --by <name>`, `skip <stage> --by <name>` | Record your approval of a gate, or your agreement to leave a stage out. Yours alone, in a terminal; JARVIS prints the full command |
+| `allow-unsandboxed --by <name>` | Lets this one run begin without the host's sandbox. Yours alone, in a terminal |
+| `clear-tamper` | After you have read what changed: takes the files as they are now as the record, so a stopped run can go on. Yours alone, in a terminal |
+| `prune [--confirm]` | Lists the records kept outside the project for runs that are over, and removes them with `--confirm`. Yours alone, in a terminal |
 | `board [--rebuild]` | Prints the board, or writes the tracker and the index of ticket folders again |
 | `board --feature <name>` | Lists the tickets that name a feature |
 
@@ -395,7 +399,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 212 of 212 pass |
+| Automated tests of the hook and the run script (`npm test`) | 281 of 281 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -408,7 +412,8 @@ The ones most likely to affect you:
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.
-- **Approvals are recorded by JARVIS.** Nothing proves a person gave one.
+- **An approval is a command you run in your own terminal.** The hook refuses it to the team, and the run script refuses it inside an agent session. This rests on a variable the host sets in the shells it starts, so it is a guardrail and not proof of who typed the command.
+- **A run does not start outside the host's sandbox.** `begin` is refused until the sandbox is on, or until you run `allow-unsandboxed --by <your name>` in your own terminal, for that one run.
 - **Token use is reported, not capped.**
 
 [LIMITATIONS.md](LIMITATIONS.md) has the full list, and [PACK-README.md](PACK-README.md) has the general limitations and the table of controls.
@@ -427,6 +432,7 @@ npm test
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
 | `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
+| `tests/regression/advisory.test.mjs` | 69 | The security fixes: approving and skipping are the user's alone, a change to the run's records or to what git runs at a commit is found, more commands that hide what they run, no run outside the sandbox without the user's word, and the note of the active run |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
 The tests start the published `hooks/policy.mjs` and `scripts/run.mjs` as processes against a sample project in a temporary folder. They call no model and use no network.

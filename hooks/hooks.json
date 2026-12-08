@@ -1,5 +1,29 @@
 {
   "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/policy.mjs"],
+            "command": "node",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/policy.mjs"],
+            "command": "node",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit"
+      }
+    ],
     "PreToolUse": [
       {
         "hooks": [

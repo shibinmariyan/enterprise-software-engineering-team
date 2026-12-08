@@ -140,7 +140,7 @@ for (const text of LOOKALIKES) {
 
 // ---------- Run-script arguments (F6, F9) ----------
 test('F9 cause: a run-script argument with punctuation is refused to the orchestrator', () => {
-  denied(p.bash('main', `node ${RUN} skip design --by Sam --why light, one route`), /one plain command/);
+  denied(p.bash('main', `node ${RUN} flag design light, one route`), /one plain command/);
 });
 test('F6 cause: a commit message cannot travel as a run-script argument', () => {
   denied(p.bash('main', `node ${RUN} commit --message "EXP-7 second approver (limit, two approvals)"`));
@@ -166,7 +166,7 @@ test('F6 the orchestrator may write the commit message file in the run folder', 
 });
 test('A47 B13 `run.mjs commit` commits a multi-line message and only the files the receipts list (F6, F8)', () => {
   const f = ready();
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   const r = f.run('commit');
   assert.equal(r.code, 0, r.out);
   assert.equal(f.sh('git log -1 --format=%B').trim(), MESSAGE.trim());
@@ -174,7 +174,7 @@ test('A47 B13 `run.mjs commit` commits a multi-line message and only the files t
 });
 test('F6 `run.mjs commit` refuses before qa has passed', () => {
   const f = project().start().planned().stage('backend');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /receipt|has not passed/);
@@ -182,7 +182,7 @@ test('F6 `run.mjs commit` refuses before qa has passed', () => {
 test('F6 `run.mjs commit` refuses on a protected branch', () => {
   const f = ready();
   f.sh('git checkout -q main');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /No commit on "main"/);
@@ -261,25 +261,23 @@ test('F9 the orchestrator may write the skip reason and a flag note in the run f
 test('F9 a reason with commas, slashes, brackets and quotes reaches the run record through the file, and the file is used once', () => {
   const f = project();
   f.must('start', '--models', 'sonnet');
-  const command = `node ${RUN} skip design --by Sam`;
-  passed(f.bash('main', command));
   assert.match(f.run('skip', 'design', '--by', 'Sam').out, /Write the reason[^\n]*notes\/skip\.md first/);
-  f.write(path.relative(f.dir, path.join(f.runDir, 'notes', 'skip.md')), `${REASON}\n`);
+  f.note('notes/skip.md', `${REASON}\n`);
   assert.equal(f.run('skip', 'design', '--by', 'Sam').code, 0);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(f.runDir, 'run.json'), 'utf8')).skipped.design.why, REASON);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(f.decided, 'skips.json'), 'utf8')).design.why, REASON);
   assert.equal(fs.existsSync(path.join(f.runDir, 'notes', 'skip.md')), false);
   assert.match(f.run('skip', 'frontend', '--by', 'Sam').out, /Write the reason/);
 });
 test('F9 a flag takes its text from a note in the same way', () => {
   const f = project().start();
-  f.write(path.relative(f.dir, path.join(f.runDir, 'notes', 'flag-backend.md')), 'The limit (1,000) is not in the ticket; which currency?\n');
+  f.note('notes/flag-backend.md', 'The limit (1,000) is not in the ticket; which currency?\n');
   assert.equal(f.run('flag', 'backend').code, 0);
   assert.match(fs.readFileSync(path.join(f.runDir, 'flags', 'backend.1.json'), 'utf8'), /which currency\?/);
 });
 test('F9 a note that holds a secret is refused and nothing is recorded', () => {
   const f = project();
   f.must('start', '--models', 'sonnet');
-  f.write(path.relative(f.dir, path.join(f.runDir, 'notes', 'skip.md')), `no design needed, ${SECRETS.find((s) => !s[2])[1]}\n`);
+  f.note('notes/skip.md', `no design needed, ${SECRETS.find((s) => !s[2])[1]}\n`);
   const r = f.run('skip', 'design', '--by', 'Sam');
   assert.equal(r.code, 1);
   assert.match(r.out, /looks like a secret\. Nothing was recorded/);
@@ -287,7 +285,7 @@ test('F9 a note that holds a secret is refused and nothing is recorded', () => {
 });
 
 // ---------- More of the commit (F6) ----------
-const withMessage = (f, text = MESSAGE) => { fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), text); return f; };
+const withMessage = (f, text = MESSAGE) => f.note('commit-msg.md', text);
 /** A run ready to commit whose backend stage wrote `text` into the file it changed. */
 const readyWith = (text) => {
   const f = project().start().planned();
@@ -439,11 +437,16 @@ test('review: a review that no call of the reviewer\'s own agent stands behind i
   f.must('begin', REVIEW);
   // The verdict is written with no tool call by the reviewer: the orchestrator, or anyone, wrote it.
   fs.writeFileSync(path.join(f.runDir, 'inbox', `${REVIEW}.json`), JSON.stringify({ changed: [], verdict: 'pass', findings: [], covered: ['A01'], notRun: [], owasp: [], notVerified: [] }));
+  // A file that appears in the run folder with no call of the pack's hook behind it is found first: the stage does not end.
+  const e = f.run('end', REVIEW);
+  assert.equal(e.code, 1); assert.match(e.out, /marked as tampered/); assert.match(e.out, new RegExp(`inbox/${REVIEW}\\.json`));
+  // Even when the user looks and clears the mark, the review still has no call of the reviewer behind it.
+  f.must('clear-tamper');
   f.must('end', REVIEW);
   f.stage('qa');
   const r = f.run('accept');
   assert.equal(r.code, 1); assert.match(r.out, /no tool call by edith: the role's work was not done by its own agent/);
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   const c = f.run('commit');
   assert.equal(c.code, 1, c.out); assert.match(c.out, /edith/);
 });

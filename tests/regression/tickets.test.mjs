@@ -64,7 +64,7 @@ test('the status of a ticket follows its run from the first stage to the accepte
   f.stage('qa');
   assert.equal(status(f, 'EXP-7'), 'IN_QA');
 
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   assert.equal(status(f, 'EXP-7'), 'READY_FOR_USER');
   assert.match(rowOf(f, 'EXP-7'), /\| READY_FOR_USER \| user \|/);
@@ -387,12 +387,12 @@ test('a feature named in a committed ticket folder is known on a machine that ha
 
 test('a run with a ticket commits only with the line "Ticket: <id>" in the message', () => {
   const f = readyToCommit(project());
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), 'Add the approval limit\n\nFor ticket EXP-7.\n');
+  f.note('commit-msg.md', 'Add the approval limit\n\nFor ticket EXP-7.\n');
   let r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /must have the line "Ticket: EXP-7"/);
   assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'changes')), 'nothing was written before the refusal');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   r = f.run('commit');
   assert.equal(r.code, 0, r.out);
   assert.match(f.sh('git log -1 --format=%B'), /^Ticket: EXP-7$/m);
@@ -400,8 +400,8 @@ test('a run with a ticket commits only with the line "Ticket: <id>" in the messa
 
 test('at the commit the run script writes the ticket record from the receipts, and the file goes into the same commit', () => {
   const f = readyToCommit(project(), '--new-feature', 'approvals');
-  fs.writeFileSync(path.join(f.runDir, 'plan.md'), '# Plan\n\nAdd a limit to approvals. Stages: test-plan, backend, security-review, qa.\n');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('plan.md', '# Plan\n\nAdd a limit to approvals. Stages: test-plan, backend, security-review, qa.\n');
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   const text = record(f);
   assert.match(text, /^ticket: EXP-7\ntitle: Approval limit\nfeatures: \[approvals\]\n/);
@@ -416,7 +416,7 @@ test('at the commit the run script writes the ticket record from the receipts, a
 
 test('a change to the ticket record after the commit is found when the run is accepted', () => {
   const f = readyToCommit(project());
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   fs.appendFileSync(inFolder(f, 'record.md'), '| `invented.js` | created | yes |\n');
   const r = f.run('accept');
@@ -428,7 +428,7 @@ test('the record says what each role reported in its handoff, and links the plan
   const f = withList().planned();
   f.stage('backend').stage('security-review').stage('qa');
   f.write('docs/changes/EXP-7/results.md', '# EXP-7 results\n');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   const text = record(f);
   assert.match(text, /The plan: \[plan\.md\]\(plan\.md\), as the user approved it\./);
@@ -448,7 +448,7 @@ test('a handoff that holds what looks like a secret never reaches the record: th
   const r = f.run('end', 'backend');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /handoff backend: looks like it contains a secret/);
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   assert.notEqual(f.run('commit').code, 0);
   assert.ok(!fs.existsSync(inFolder(f, 'record.md')));
 });
@@ -458,7 +458,7 @@ test('the index of ticket folders is generated, is not committed, and is built a
   f.write('docs/changes/OLD-1/plan.md', 'ticket: OLD-1\ntitle: First approval flow\nfeatures: [approvals]\n\n# OLD-1\n');
   f.sh('git add -A && git -c commit.gpgsign=false commit -qm "an earlier ticket"');
   readyToCommit(f, '--feature', 'approvals');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   const text = fs.readFileSync(f.file(INDEX), 'utf8');
   assert.match(text, /\| EXP-7 \| Approval limit \| approvals \| READY_FOR_USER \| – \| – \| \[record\]\(EXP-7\/record\.md\) \|/);
@@ -492,8 +492,8 @@ test('in the ticket folder each file has one writer: the plan is VISION\'s, the 
 
 test('a plan that holds what looks like a secret stops the commit before the record is written', () => {
   const f = readyToCommit(project());
-  fs.writeFileSync(path.join(f.runDir, 'plan.md'), `# Plan\n\nUse ${SECRETS.find(([name]) => name === 'an AWS key')[1]} for the upload.\n`);
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('plan.md', `# Plan\n\nUse ${SECRETS.find(([name]) => name === 'an AWS key')[1]} for the upload.\n`);
+  f.note('commit-msg.md', MESSAGE);
   const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /plan\.md holds what looks like a secret/);
@@ -503,7 +503,7 @@ test('a plan that holds what looks like a secret stops the commit before the rec
 test('a run with no ticket commits as before: no ticket line is asked for and no record is written', () => {
   const f = project();
   f.start().planned().stage('backend').stage('security-review').stage('qa');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), 'Add the approval limit\n');
+  f.note('commit-msg.md', 'Add the approval limit\n');
   assert.equal(f.run('commit').code, 0);
   assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'changes')));
 });
@@ -620,7 +620,7 @@ test('the record says for each file whether it was in the plan', () => {
   f.inbox('backend', { changed: ['backend/src/approvals/extra.js', 'backend/src/approvals/limit.js'] });
   f.must('end', 'backend');
   f.stage('security-review').stage('qa');
-  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.note('commit-msg.md', MESSAGE);
   f.must('commit');
   const text = record(f);
   assert.equal(fs.readFileSync(inFolder(f, 'plan.md'), 'utf8'), PLAN, 'the plan is as approved');

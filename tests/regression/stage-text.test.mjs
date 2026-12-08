@@ -30,7 +30,7 @@ test('stage text: SKILL.md still names every stage, its begin command, and the r
   for (const s of cfg.stages) {
     assert.ok(skill.includes(`**Stage \`${s.id}\`, role \`${s.role}\`.**`), s.id);
     assert.ok(skill.includes(`Run \`node scripts/run.mjs begin ${s.id}\`; it prints this stage's instructions and its file paths.`), s.id);
-    if (s.optional) assert.ok(skill.includes(`run \`node scripts/run.mjs skip ${s.id} --by <their name>\``), `${s.id}: how to leave it out stays in SKILL.md, since its file is never shown then`);
+    if (s.optional) assert.ok(skill.includes(`the exact command \`node <the script's full path> skip ${s.id} --by <their name>\``), `${s.id}: how to leave it out stays in SKILL.md, since its file is never shown then`);
   }
   assert.match(skill, /prints under `Instructions for stage <id>` is part of this skill/);
 });
