@@ -32,6 +32,7 @@
 - Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
 - Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
 - 44 new tests in `tests/regression/tickets.test.mjs`.
+- `GOVERNANCE.md`: a table of the controls added in the pack since the claims were recorded, each with the test that shows it and how far it goes. They have no label and change no figure there.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.

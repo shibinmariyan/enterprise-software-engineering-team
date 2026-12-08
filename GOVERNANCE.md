@@ -290,6 +290,23 @@ These are tests of the generator, run against its templates and a reference pack
 | text-rules | Generated text holds no claim word, secret or personal path. | 5 of 5 | – |
 | tool-list | Each role file lists its tools and none lists the Agent tool. | 5 of 5 | – |
 
+### Controls added in the pack since the claims were recorded
+
+The claims above, and the count of claims below their minimum, come from the generator's recorded test results. The controls in this table were added to the pack directly, after those results. They are in no claim yet, so none of them has a label, and none of them changes a figure or a label above. Each is shown by a test in this repository's own suite, `tests/regression/tickets.test.mjs`, which runs on every push (`npm test`). No live run has exercised them.
+
+| Control | What it does | How far it goes | Test in `tickets.test.mjs` |
+|---|---|---|---|
+| The records are the run script's | A role's write to the tracker or a ticket's status log is refused by the hook, with a file tool and through a plain shell command. During a run the main session changes them only through the run script | A write hidden in a script is not read by the hook, and the changed-file check does not look inside the records folder: not detected. Outside a run the main session is not checked | "a role cannot write the tracker or a status log, with a file tool or through the shell"; "during a run the main session changes a ticket only through the run script" |
+| Connector and web tools | Refused to every role. During a run, a call by the main session asks the user first | The pack ships no connector. Text read from a ticket is handled by instruction only | "a connector to a ticketing system is refused to every role, and during a run the main session is asked first" |
+| The approved file list | After the plan gate, the hook refuses a role's write to a file the ticket's plan does not list, documents under `docs/` apart | A write hidden in a script is found when the stage ends, and the stage fails: detected, not prevented. A ticket with no `plan.md` has no list | "with the list in force a role writes a listed file and is refused any other file in its own folders"; "a file changed outside the list by a route the hook does not read fails the stage when it ends" |
+| The plan stays as approved | A stage after the gate does not begin when `plan.md` reads differently from what was approved. A plan that names a path outside the project, or in a folder no role may write, is not approved | Detected at the next `begin`, not prevented. Who approved is not verified: that is claim ASI03.e, and the file list inherits it | "a change to the plan after the approval stops the next stage"; "a plan that lists a path no role may ever write is not approved, and nothing is recorded" |
+| Only the user adds a file to the list | The hook refuses `files allow` to the main session and to every role | The run script itself does not check who runs the command | "only the user adds a file to the list: the hook refuses `files allow` to the main session and to a role" |
+| One writer for each file of a ticket folder | The hook lets VISION write only `plan.md` and KAREN only `results.md` there, and refuses `record.md` and the index to every role | As for any write path: a write hidden in a script is found at the stage end, not prevented | "in the ticket folder each file has one writer: the plan is VISION's, the results are KAREN's, the record and the index are no role's" |
+| The record is as the run script wrote it | A change to `record.md` after the commit is found when the run is accepted, and the run is refused | Detected, not prevented. A change before the commit is overwritten when the script writes the file | "a change to the ticket record after the commit is found when the run is accepted" |
+| The ticket is named in the commit | A run with a ticket commits only when the message has the line `Ticket: <ticket-id>` | Checks the line, not that the id exists anywhere else | "a run with a ticket commits only with the line \"Ticket: <id>\" in the message" |
+
+These controls get claims, minimums and labels when the generator's standards catalog includes them and its results are recorded again. Until then, read this table as a list of what the tests show and nothing more.
+
 ## Manage
 
 ### Your responsibilities
