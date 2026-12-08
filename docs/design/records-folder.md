@@ -25,6 +25,7 @@ Give every project one records folder, laid out the same way everywhere, that ho
     TRACKER.md                 the board. Generated; never edited
     state/
       active-ticket.json       the approved file lists of the active tickets
+      claims.json              which open ticket holds which file, across worktrees
     templates/                 copied from the pack at the first run, never edited by a role
       plan.md  decisions.md  tasks.md
       feature-brd.md  feature-overview.md  ticket-lld.md
@@ -102,14 +103,20 @@ The run script writes every column except the reason, from the files it already 
 
 ### A file that is not in Part A
 
-A role often needs a file that nobody foresaw: a new test, a helper. Two settings decide what happens.
+A role often needs a file that nobody foresaw: a new test, a helper. Two settings decide what happens. The owner chose the strict one as the default.
 
 | Setting | A write outside Part A, inside the role's own folders | Label |
 |---|---|---|
-| Default | Allowed. Written into Part B with "no" in the sixth column and into `decisions.md` as a deviation. Every deviation is listed for the user at the next gate, to accept or reject, before anything is committed | Detected, not prevented |
-| `strictFileList` | Refused by the hook. The role must stop, and the user approves a changed Part A | Refused by the hook |
+| Default (strict) | Refused by the hook. The role stops and reports the file it needs. The user approves a changed Part A, and the run goes on | Refused by the hook |
+| `logFileList` | Allowed. Written into Part B with "no" in the sixth column and into `decisions.md` as a deviation. Every deviation is listed for the user at the next gate, to accept or reject, before anything is committed | Detected, not prevented |
 
-The default is no weaker than what the pack ships today, where the limit is the role's folders. It is weaker than the strict setting. `strictFileList` is set in the project's policy file, which no role can write. In both settings the floor is unchanged: nothing under `.git/`, `.claude/`, `.agent-team/` or a secret path, and nothing outside the role's own folders.
+The strict default costs more stopped runs and gives a control in place of a detection. `logFileList` is set in the project's policy file, which no role can write. In both settings the floor is unchanged: nothing under `.git/`, `.claude/`, `.agent-team/` or a secret path, and nothing outside the role's own folders.
+
+The hook reads a write made with a file tool, and a plain shell write whose target is written out in full. A write hidden in a script or behind a variable is not read by the hook; the run script finds that file at the stage end and records it in Part B as a deviation. So for those writes the strict setting also detects and does not prevent.
+
+### Two tickets, one file
+
+`claims.json` records which open ticket holds which file of its Part A. When a second ticket's Part A names a file that another open ticket holds, the run script refuses to activate it and names the other ticket. A claim is dropped when its ticket closes. The file is in the records folder of the main checkout, so every worktree of the project reads the same one. Two machines do not share it.
 
 ### The ticket id in the commit
 
@@ -152,7 +159,7 @@ Its header names the feature it touches, when that feature is already known. Tha
 2. **An approval is a command the user runs in a terminal**, not the user's last message read from the session record. A message event does not prove who typed the text.
 3. **The run folder is kept at close.** It holds the audit log and the receipts. The ticket folder's working files (`plan.md`, `decisions.md`, `tasks.md`) are removed at close, once Part B is complete.
 4. **The tracker is generated, not edited.** See the first rule above.
-5. **No file claims across worktrees.** Git reports two tickets that change the same file when the second one merges. A claims file would be one more state to keep true, and nothing yet shows the collision is common. It can be added later without changing this layout.
+5. **Two gates, not three.** The user approves the plan, and then the design: Part A of the LLD, with the BRD shown beside it. The BRD has no gate of its own. The design gate is new in this team; the light path has no design stage and so does not have it.
 
 ## What is committed
 
@@ -165,14 +172,14 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 
 ## What changes in the pack
 
-- `scripts/run.mjs`: the `ticket` commands, `board`, the generated tracker, status set at `begin` and `end`, the hash of Part A, the Part B entries, the planned-against-done comparison, the list of deviations at a gate, the `Ticket:` line in the prepared commit message.
-- `hooks/policy.mjs`: no role writes `records/TRACKER.md`, `records/state/` or `records/metrics/`; with `strictFileList` on, a role's writes are narrowed to the approved list.
+- `scripts/run.mjs`: the `ticket` commands, `board`, the generated tracker, status set at `begin` and `end`, the hash of Part A, the Part B entries, the planned-against-done comparison, the list of deviations at a gate, the design gate, the claims, the `Ticket:` line in the prepared commit message.
+- `hooks/policy.mjs`: no role writes `records/TRACKER.md`, `records/state/` or `records/metrics/`; a role's writes are narrowed to the approved list, unless `logFileList` is set.
 - `agents/griot.md`, `agents/vision.md`, the orchestrator's `SKILL.md` and `skills/team-documents/SKILL.md`: the BRD by feature, the ticket LLD with its two parts, the file list.
 - New files: the six templates.
 
 ## What it overlaps with
 
-- **Policy layers** already let a project add write paths. With `strictFileList` on, the approved file list narrows a role's paths for one ticket. Both must go through one function, so that one cannot widen what the other narrowed. The floor stays: nothing under `.git/`, `.claude/`, `.agent-team/` or a secret path.
+- **Policy layers** already let a project add write paths. The approved file list narrows a role's paths for one ticket. Both must go through one function, so that one cannot widen what the other narrowed. The floor stays: nothing under `.git/`, `.claude/`, `.agent-team/` or a secret path.
 - **Projects that used earlier versions** have documents named by ticket. They stay as an archive. The new layout starts with the next ticket.
 
 ## Tests that would show it
@@ -180,8 +187,11 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 - A stage begin and end adds a line to the ticket's `status.jsonl`, and the generated tracker shows the new status.
 - Deleting `TRACKER.md` and running `board --rebuild` gives the same table.
 - A role's write to `TRACKER.md`, `status.jsonl` or `state/` is refused.
-- Default setting: a role's write to a file in its folders that is not in Part A passes, appears in Part B with "no", appears in `decisions.md`, and is listed at the next gate.
-- `strictFileList` on: the same write is refused; a write to a file in Part A passes.
+- Default setting: a role's write to a file in its folders that is not in Part A is refused; a write to a file in Part A passes.
+- `logFileList` set: the same write passes, appears in Part B with "no", appears in `decisions.md`, and is listed at the next gate.
+- A write the hook cannot read (through a script) to a file outside Part A is recorded as a deviation at the stage end, in both settings.
+- Two tickets whose Part A name the same file: the second is refused at activation and told which ticket holds it. After the first closes, it passes.
+- A full run stops at the design gate until the user approves; a light-path run has no design gate.
 - In both settings a write outside the role's folders is refused as today.
 - An edit to Part A after the design gate is reported at the next stage end.
 - Two branches from one commit, each with a ticket on the same feature, merge with no conflict under `docs/lld/`.
@@ -197,9 +207,10 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 
 1. The folder, the templates, the per-ticket status log, the generated tracker and the `ticket` and `board` commands. Status follows the run. No role file changes yet.
 2. The documents: BRD by feature, the ticket LLD with its header, Part A and Part B, the feature design file, the name guard, and the `Ticket:` line in the commit message. Part B is filled by the run script.
-3. The Part A check: the hash, deviations logged and listed at the gate, and `strictFileList`.
+3. The design gate and the Part A check: the hash, writes outside Part A refused, deviations listed at the gate, and `logFileList`.
+4. Claims across tickets.
 
-Step 1 alone gives the board and the status history. Step 3 is the one that changes a control, and it needs the closest review.
+Step 1 alone gives the board and the status history. Step 3 is the one that adds a gate and changes a control, and it needs the closest review.
 
 ## Open question for the owner
 
