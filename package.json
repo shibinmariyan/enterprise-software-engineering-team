@@ -29,6 +29,7 @@
     "PACK-README.md",
     "GOVERNANCE.md",
     "POLICY-LAYERS.md",
+    "LIMITATIONS.md",
     "SECURITY.md",
     "CHANGELOG.md",
     "pack.spec.json"
