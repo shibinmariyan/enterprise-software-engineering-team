@@ -1,6 +1,6 @@
 {
   "name": "@shibinmariyan/enterprise-software-engineering-team",
-  "version": "0.4.0-pre.1",
+  "version": "0.4.1-pre.1",
   "description": "A software engineering team plugin for Claude Code: requirements to a reviewed, tested local commit.",
   "license": "MIT",
   "repository": {

@@ -1,20 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.4.1-pre.1
 
-- Tests: the pack now carries tests for its hook and run script (`tests/regression/`), run against the published files, with the harness they share. `npm test` runs them with the policy layers tests. A workflow runs `npm test` on Node 22 for every push and pull request. The larger regression suite follows once the secret-scanning exception below is on the default branch.
-- New cases, `tests/regression/hidden-commands.test.mjs`: a command that hides what it runs is asked about for a role and refused for the main session during a run. No test covered that decision before.
-- `README.md`: a Tests section, the test count, and `tests/` and `.github/` in the list of files written by hand.
+- Generated from `pack.spec.json` with Agent Factory 0.1.0, catalog 0.1.0.
+- No file of the team changed. `GOVERNANCE.md` changed: five claims now have tests behind them.
+- From `unproved` to `scripted`: LLM07, LLM10, ASVS, OWASP Top 10 and CWE Top 25. Five tests now show that the security review cannot be left out, that its role is not the author and cannot change the code, that QA and the commit wait for its pass, and that a run or a commit is refused without the reviewer's receipt and the reviewer's own calls.
+- What the tests also showed: `end` of the review stage accepts a verdict that no call of the reviewer stands behind. QA may then begin. The commit and `accept` refuse it. This is stated under the claims.
+- The published repository gains tests of its own for the hook and the run script, a workflow that runs them, a rewritten README, and `LIMITATIONS.md` and `CONTRIBUTING.md`. These are written by hand and are not generated.
+- Tests: `tests/regression/` holds the regression suite for the hook and the run script, 141 cases, run against the published files. `npm test` runs it with the 22 policy layers tests, and a workflow runs `npm test` on Node 22 for every push and pull request. 13 of the cases are new: a command that hides what it runs is asked about for a role and refused for the main session during a run. No test covered that decision before.
 - `.github/secret_scanning.yml` leaves one file out of secret scanning: `tests/regression/fixtures/secret-samples.mjs`, which holds made-up samples for the pack's own secret scan.
-
-## Unreleased
-
-- Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`.
-- This change was made directly in the pack and is not yet in Agent Factory. Do not regenerate the pack over it.
+- Policy layers (see 0.4.0-pre.1) is kept: `hooks/policy.mjs` and `scripts/run.mjs` are the hand-changed files of 0.4.0-pre.1, laid over the generated pack again.
+- This work was numbered 0.4.0-pre.2 before release. Nothing was published under that number.
+- 5 of the 58 claims are below their minimum. This is still a pre-release.
 
 ## 0.4.0-pre.1
 
-- Generated from `pack.spec.json` with Agent Factory 0.1.0, catalog 0.1.0.
+- Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`. This was made directly in the pack and is not in Agent Factory.
 - The roles are the same as in 0.3.0. The hook and the run script gain what is listed below.
 - `GOVERNANCE.md` now splits each item into claims, one for each thing that could happen. A claim's label is that of its strongest control whose tests have a recorded pass, and an item takes the label of its weakest claim. Before, an item took the label of its strongest control, with no test result behind it.
 - Most items are labelled lower than in 0.3.0. LLM06 and LLM08 stay `scripted`. No control was removed or weakened: the documents said more than the tests show.
