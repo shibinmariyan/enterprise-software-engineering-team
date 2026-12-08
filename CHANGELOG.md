@@ -21,6 +21,7 @@
 - Changed: a changed file that git ignores is not counted as part of a stage's change, at any depth. Before, `apps/api/dist/` in a workspace failed the stage. A file kept for a role, a forbidden path and a file git tracks are still counted. The stage's result says how many files were left out.
 - New: no role writes inside a second git repository in the project folder (a submodule, a nested clone). The hook refuses the write and the run script fails a stage that changed a file there.
 - Changed: `start` in a folder that is not the top of a repository says why. In a folder that holds repositories it lists them; in a folder below the top of one it names the top.
+- Fixed: with no fixed folders, a role's shell write to a protected path (`.git/`, `.claude/`, `CLAUDE.md`) was no longer refused by its write paths. The hook now refuses it by name.
 - Not changed, and listed in `LIMITATIONS.md`: a run works in one repository, so work that spans two needs a run in each.
 - One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
 - This change was made directly in the pack. Regenerating the pack removes it.

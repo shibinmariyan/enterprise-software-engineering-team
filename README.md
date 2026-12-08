@@ -116,7 +116,7 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 233 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 303 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -422,7 +422,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 281 of 281 pass |
+| Automated tests of the hook and the run script (`npm test`) | 303 of 303 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -451,10 +451,10 @@ npm test
 
 | Tests | Count | What they run |
 |---|---:|---|
-| `tests/policy-layers.test.mjs` | 24 | The organisation, project and approval files, against the real hook and run script |
+| `tests/policy-layers.test.mjs` | 29 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 130 | The hook and the run script, case by case: who may write what, secrets, gates, the changed-file check, the review stage, the commit step |
 | `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
-| `tests/regression/ownership.test.mjs` | 8 | The role an entry of the file list names, the refusal of a list with a wrong role, and stages that work at the same time each owning the files their handoff lists |
+| `tests/regression/ownership.test.mjs` | 13 | Git-ignored build output, a second repository inside the project, where a run may start, reserved paths from a policy file, protected paths through the shell, the role an entry of the file list names, the refusal of a list with a wrong role, and stages that work at the same time each owning the files their handoff lists |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/advisory.test.mjs` | 69 | The security fixes: approving and skipping are the user's alone, a change to the run's records or to what git runs at a commit is found, more commands that hide what they run, no run outside the sandbox without the user's word, and the note of the active run |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |

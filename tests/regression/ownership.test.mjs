@@ -241,3 +241,14 @@ test('a path the project\'s policy file keeps for a role holds at the gate and a
   assert.notEqual(r.code, 0);
   assert.match(r.out, /changed a path this project's policy keeps for named roles, which only friday writes: apps\/web\/src\/Limit\.tsx/);
 });
+
+test('a role that is not held to folders still writes no protected path through the shell', () => {
+  const f = build(null, ['frontend', 'infrastructure']).planned();
+  begin(f, 'backend');
+  for (const role of ['herbie', 'friday', 'karen', 'dum-e']) {
+    for (const cmd of ['echo x >> .git/config', 'touch .git/hooks/pre-commit', 'rm -r .git', 'echo x > .claude/settings.json', 'echo x >> CLAUDE.md', 'cp a.md apps/web/CLAUDE.md']) {
+      assert.notEqual(f.bash(role, cmd).decision, 'pass', `${role}: ${cmd}`);
+    }
+  }
+  assert.match(f.bash('herbie', 'echo x >> .git/config').reason, /\.git\/config is a protected path/);
+});

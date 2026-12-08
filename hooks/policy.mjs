@@ -217,6 +217,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
         if (/[*?[{$~`]/.test(t)) continue;
         const r = rel(t);
         if (!r || r.startsWith('..') || r.startsWith(runBase) || skip.some((re) => re.test(r) || re.test(`${r}/x`))) continue;
+        // With no fixed folders, a role's write paths no longer keep it out of the protected paths (`.git/`, `.claude/`, `CLAUDE.md`). They are refused here by name.
+        if (any(policy.protectedPaths, r) || any(policy.protectedPaths, `${r}/`)) return deny(`${r} is a protected path. No role writes it, through a file tool or the shell.`);
         if (outsidePaths(r, true)) return deny(outsidePaths(r, true));
         if (otherRepo(r) || reserved(r, true) || offList(r)) return deny(otherRepo(r) || reserved(r, true) || offList(r));
       }

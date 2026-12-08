@@ -73,7 +73,7 @@ const { stateDir: stateDirOf } = await import(path.join(PACK, 'hooks', 'protect.
 // The records kept outside the project go to the suite's own temporary folder, never to the home folder.
 process.env.AGENT_TEAM_STATE = path.join(TMP, 'state');
 let calls = 0;
-const ROLE = { 'test-plan': 'karen', backend: 'herbie', 'security-review': 'edith', qa: 'karen' };
+const ROLE = { 'test-plan': 'karen', backend: 'herbie', frontend: 'friday', infrastructure: 'dum-e', 'security-review': 'edith', qa: 'karen' };
 
 class Project {
   constructor(dir) {
