@@ -295,6 +295,20 @@
       "writes": "test-plan"
     }
   },
+  "ignoredPaths": [
+    ".engram/**",
+    ".docs-cache/**",
+    "coverage/**",
+    "test-results/**",
+    ".pytest_cache/**",
+    "**/__pycache__/**",
+    ".nx/**",
+    "dist/**",
+    "build/**",
+    ".turbo/**",
+    ".next/**",
+    "**/*.tsbuildinfo"
+  ],
   "models": true,
   "opaque": [
     "^(eval|source|\\.)\\s",

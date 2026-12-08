@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeClassifier, segments, normalise } from './classify.mjs';
+import { makeClassifier, segments, normalise, pathWords, couldBe, hasSubstitution, writeTargets } from './classify.mjs';
 
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead']);
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -41,7 +41,8 @@ const CLAUDE_DIR = /(^|\/)\.claude(\/|$)/;
 // During a run the main session's shell is a short list (D67): reading, and the git commands the stages name. The run script is checked apart.
 const MAIN_SHELL = /^(cat|head|tail|grep|egrep|fgrep|rg|wc|ls|stat|file|diff|cmp|pwd|cd|which|command -v|node (--version|-v)|git (status|diff|log|show|blame|rev-parse|ls-files|add|commit|worktree list|config (--get|--list|-l)|branch --show-current|branch -m \S+|switch -c \S+|checkout -b \S+))(\s|$)/;
 const REDIRECT = /(^|[^0-9&])>(?!&)|[0-9]>(?!&[0-9]|\s*\/dev\/null)|<\(|\btee\b/;
-const MAIN_EDIT = 'During a run the main session changes no file with a file tool, except `plan.md` and `decisions.md` in the run folder. A change to a project file goes to the role that owns it.';
+const MAIN_EDIT = 'During a run the main session changes no file with a file tool, except `plan.md`, `decisions.md`, `commit-msg.md` and the notes the run script reads (`notes/skip.md`, `notes/flag-<stage>.md`) in the run folder. A change to a project file goes to the role that owns it.';
+const STAGES = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(add|stage)(\s|$)/;
 const COMMITS = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(commit|merge|cherry-pick|revert|am)(\s|$)/;
 
 /** Decides one call. Pure: no file access. `run` is the active run id or null. `state` is the run's record and the current branch, read by the caller when the pack limits commits. Returns { decision, reason, categories, caller } or null to pass. */
@@ -120,27 +121,60 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
       }
       if (policy.handoffs && /\/(inbox|handoffs)\//.test(inside)) return deny('A stage\'s handoff is written by its role into the inbox and copied by the run script, never by the orchestrator. If it is missing or wrong, begin the stage again.');
       if (/\/(approvals|receipts|log|snapshots)\/|\/run\.json$|\/ACTIVE$/.test(inside)) return deny('Approvals, receipts, snapshots and the log are written only by the pack\'s scripts.');
-      if (run && !(new RegExp(`^/${run}/(plan|decisions)\\.md$`).test(inside) || (!policy.handoffs && new RegExp(`^/${run}/handoffs/[A-Za-z0-9-]+\\.json$`).test(inside)))) return deny(MAIN_EDIT);
+      if (run && !(new RegExp(`^/${run}/(plan\\.md|decisions\\.md|commit-msg\\.md|notes/(skip|flag-[A-Za-z0-9-]+)\\.md)$`).test(inside) || (!policy.handoffs && new RegExp(`^/${run}/handoffs/[A-Za-z0-9-]+\\.json$`).test(inside)))) return deny(MAIN_EDIT);
     } else if (who.writePaths && !who.writePaths.some((g) => globToRegExp(g).test(r))) {
       return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
     }
     if (any(policy.secretPaths, ` ${r}`)) cats.add('secret-access');
   } else if (tool === 'Bash') {
+    // A shell call may ask the host to run it outside the sandbox. The host ignores that only when the user's settings say so, so the pack refuses it too.
+    if (args.dangerouslyDisableSandbox && (run || caller !== 'orchestrator')) return deny('No shell command of this pack runs outside the sandbox. Run the command again without `dangerouslyDisableSandbox`; if it then fails, stop and tell the user what failed.');
+    // The sandbox settings are the user's, and they are read only by the user, in a terminal.
+    if (run && /verify\.mjs[^;|&]*--sandbox/.test(String(args.command ?? ''))) return deny('`verify.mjs --sandbox` reads the user\'s Claude settings. Only the user runs it, in a terminal.');
     // The pack's own folder may sit under `.claude` when installed. Its path is not a reach into the user's Claude files.
     const shown = packRoots.reduce((text, root) => text.split(root).join('/PACK'), String(args.command ?? ''));
     const c = makeClassifier(policy)(shown);
     c.categories.forEach((k) => cats.add(k));
     const plain = String(args.command ?? '').replace(/["'\\]/g, '');
-    const touchesRun = /run\.mjs|\.agent-factory|(^|[\s/])(approvals|receipts|snapshots)(\/|\s|$)|audit\.jsonl|run\.json|(^|[\s/])ACTIVE(\s|$)/.test(plain);
+    // Whether the command reaches the run folder or the run script is decided from the paths it names, not from words in its text:
+    // a word reaches the folder when one of its parts could be `.agent-factory` as a shell would match it (a wildcard that could
+    // match counts, whether or not anything matches yet), or when it resolves, through a link, to a place inside that folder.
+    // A path built from a variable is not seen here. Detected, not prevented: see the run script's checks.
+    const stateDir = real(path.resolve(projectDir, '.agent-factory'));
+    const named = pathWords(shown);
+    const reachesRun = (w) => {
+      const parts = w.split('/').filter(Boolean);
+      if (parts.some((part) => couldBe(part, '.agent-factory'))) return true;
+      if (/[*?[{$~]/.test(w)) return false;
+      const abs = real(path.resolve(projectDir, w));
+      return abs === stateDir || abs.startsWith(`${stateDir}${path.sep}`);
+    };
+    const touchesRun = named.some((w) => reachesRun(w) || couldBe(w.split('/').pop(), 'run.mjs'));
     if (touchesRun && caller !== 'orchestrator') return deny('A role does not run the pack\'s run script or touch the run folder through the shell.');
+    // A role's command substitution would run before the hook could read what it gives. Refused, not asked: the user cannot see it either.
+    if (caller !== 'orchestrator' && hasSubstitution(String(args.command ?? ''))) return deny('A role\'s shell command may not hold a command substitution (`$(...)` or backticks): the hook cannot read what it would give. Run the inner command on its own first, then use its result.');
     if (touchesRun && /\baccept\b[^;|&]*--allow\b/.test(plain)) return deny('`accept --allow` is the user\'s alone, run in a terminal. Show the user the file\'s diff and the exact command, and wait.');
     // The orchestrator may run the run script, as one plain command and nothing else.
     if (touchesRun && !/^\s*node\s+[^\s;|&<>$`()]*run\.mjs(\s+[\p{L}\p{N}._@:-]+)*\s*$/u.test(plain)) return deny('The run folder is changed only by the pack\'s run script, called as one plain command.');
+    // A role's plain shell write is held to its write paths, as its file tools are. Only the usual writers and redirects are read,
+    // and only a target inside the project that is written out in full: a wildcard, a variable or a script is left to the run
+    // script's changed-file check, which is the control. Detected there, not prevented here.
+    if (caller !== 'orchestrator' && who.writePaths) {
+      const skip = (policy.ignoredPaths || []).map((g) => globToRegExp(g));
+      for (const t of writeTargets(shown)) {
+        if (/[*?[{$~`]/.test(t)) continue;
+        const r = rel(t);
+        if (!r || r.startsWith('..') || r.startsWith(runBase) || skip.some((re) => re.test(r) || re.test(`${r}/x`))) continue;
+        if (!who.writePaths.some((g) => globToRegExp(g).test(r) || globToRegExp(g).test(`${r}/x`))) return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
+      }
+    }
     for (const seg of segments(shown)) {
       const n = normalise(seg).text;
       if (CLAUDE_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny('`CLAUDE.md` and `CLAUDE.local.md` are the user\'s. No member of the team changes, moves or deletes them.');
     }
     if (policy.commit && GIT_SETS.test(plain)) return deny('Git settings and the commit identity are the user\'s. Do not set or pass them. If a commit fails because no identity is set, stop and tell the user.');
+    // During a run the commit is the run script's: it stages what the receipts list and nothing else. Outside a run the rule below still holds for a role.
+    if (policy.commit && caller === 'orchestrator' && run && (COMMITS.test(plain) || STAGES.test(plain))) return deny(`During a run, commit only through the run script: write the message to \`commit-msg.md\` in the run folder, then run \`node <the script's full path>/run.mjs commit\` with no arguments. It stages the files this run changed and refuses until stage "${policy.commit.after}" has passed.`);
     if (policy.commit && COMMITS.test(plain)) {
       const st = state?.stages?.[policy.commit.after];
       if (!(st && st.status === 'done' && st.verdict === 'pass')) return deny(`No commit until stage "${policy.commit.after}" of a run has passed. Finish that stage first.`);

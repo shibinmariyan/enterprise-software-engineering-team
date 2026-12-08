@@ -2,11 +2,13 @@
 // Keeps the record of one run of this pack: stages, changed-file checks, handoff checks, approvals, receipts, acceptance.
 // The orchestrator runs it. It is a fixed script: its rules come from run-config.json, generated from the pack's spec.
 // It detects a skipped or failed step. It does not stop a model that decides not to run it.
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasSecret } from './secrets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
@@ -16,10 +18,11 @@ const activeFile = path.join(runsDir, 'ACTIVE');
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 // Tool-output folders the pack declared (D47): `<folder>/**` skips one folder, `**/<name>/**` every folder with that name.
 const IGNORED = cfg.ignoredPaths || [];
-const IGNORED_AT = new Set(IGNORED.filter((g) => !g.startsWith('**/')).map((g) => g.slice(0, -3)));
-const IGNORED_NAMED = new Set(IGNORED.filter((g) => g.startsWith('**/')).map((g) => g.slice(3, -3)));
-const SECRET = [/AKIA[0-9A-Z]{16}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bsk-[A-Za-z0-9_-]{20,}/, /\bxox[baprs]-[A-Za-z0-9-]{10,}/,
-  /(password|passwd|secret|api[_-]?key|token)\s*[:=]\s*\S{6,}/i, /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}/];
+// `**/*.<ext>` skips every file with that ending: a build record a tool leaves beside the code.
+const IGNORED_ENDING = IGNORED.filter((g) => g.startsWith('**/*.')).map((g) => g.slice(4));
+const FOLDERS = IGNORED.filter((g) => !g.startsWith('**/*.'));
+const IGNORED_AT = new Set(FOLDERS.filter((g) => !g.startsWith('**/')).map((g) => g.slice(0, -3)));
+const IGNORED_NAMED = new Set(FOLDERS.filter((g) => g.startsWith('**/')).map((g) => g.slice(3, -3)));
 
 const fail = (msg, code = 1) => { console.error(msg); process.exit(code); };
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -46,6 +49,7 @@ function snapshot() {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-factory/runs' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
+      if (IGNORED_ENDING.some((x) => e.name.endsWith(x))) continue;
       if (++count > 50000) fail('The project has more than 50,000 files; the changed-file check cannot cover it.');
       const full = path.join(dir, e.name), st = fs.lstatSync(full);
       if (e.isSymbolicLink()) { out[r] = `link:${fs.readlinkSync(full)}`; continue; }
@@ -157,7 +161,7 @@ function handoffProblems(run, id) {
     const len = f.type === 'string-list' ? v.join('\n').length : f.type === 'string' ? v.length : 0;
     if (len > (f.maxLength || 20000)) out.push(`handoff ${id}: field "${f.name}" is longer than ${f.maxLength || 20000} characters`);
   }
-  if (SECRET.some((re) => re.test(text))) out.push(`handoff ${id}: looks like it contains a secret`);
+  if (hasSecret(text)) out.push(`handoff ${id}: looks like it contains a secret`);
   for (const word of cfg.neverStore) if (word.pattern && new RegExp(word.pattern, 'i').test(text)) out.push(`handoff ${id}: contains something the pack must never store (${word.label})`);
   return out;
 }
@@ -301,6 +305,41 @@ function lastReply(stage, began) {
 }
 
 /** One line of run state, so the orchestrator need not ask for it or remember it. */
+// Whether this process is inside the host's sandbox. With the sandbox on, the host refuses a shell write to `.git/hooks/`.
+// The error code is kept as found, not assumed. The pair tells a sandbox from a read-only disk: the canary must be refused
+// and a write in the run folder accepted. Anything else, and anything the check cannot tell, counts as "unsandboxed".
+function sandboxCheck() {
+  const hooks = path.join(project, '.git', 'hooks'), canary = path.join(hooks, 'agent-factory-canary.txt');
+  let isDir = false;
+  try { isDir = fs.statSync(hooks).isDirectory(); } catch { /* told below */ }
+  if (!isDir) return { state: 'unsandboxed', why: 'there is no .git/hooks folder here (a git worktree, or no repository), so the check cannot tell' };
+  if (fs.existsSync(canary)) return { state: 'unsandboxed', why: 'a file named .git/hooks/agent-factory-canary.txt already exists, so the check cannot tell' };
+  const tryWrite = (f) => {
+    try { fs.writeFileSync(f, 'canary\n', { flag: 'wx' }); } catch (e) { return e.code || 'error'; }
+    try { fs.rmSync(f); } catch { return 'written, and it could not be removed'; }
+    return 'written';
+  };
+  const first = tryWrite(canary), pair = tryWrite(path.join(runsDir, `.canary-${process.pid}`));
+  if (first.startsWith('written')) return { state: 'unsandboxed', canary: first, pair, why: 'a write to .git/hooks/ succeeded' };
+  if (pair !== 'written') return { state: 'unsandboxed', canary: first, pair, why: `a write in the run folder was refused too (${pair}): a read-only disk, not a sandbox` };
+  return { state: 'sandboxed', canary: first, pair, why: `a write to .git/hooks/ was refused (${first}) and a write in the run folder was accepted` };
+}
+// A run counts as sandboxed only when every stage began inside the sandbox. `start` may be typed in a terminal, outside it, so its check is kept apart.
+const sandboxOf = (state) => { const s = state.sandbox || {}; return !s.begins ? 'not checked at a stage yet' : (s.unsandboxedAt || []).length ? `unsandboxed (at ${s.unsandboxedAt.join(', ')})` : 'sandboxed at every stage so far'; };
+
+// Free text never travels on the command line (the hook allows only plain words there). The orchestrator writes it to a file
+// in the run folder, and the script reads it once and removes it, so an old note cannot stand in for a new one.
+function note(run, name, what) {
+  const f = path.join(run.dir, 'notes', `${name}.md`), rel = `${path.relative(project, run.dir).split(path.sep).join('/')}/notes/${name}.md`;
+  if (!fs.existsSync(f)) fail(`Write ${what} to ${rel} first, then run this command again.`, 64);
+  const text = fs.readFileSync(f, 'utf8').trim().slice(0, 2000);
+  if (text.length < 3) fail(`${rel} is empty. Write ${what} in it.`, 64);
+  if (hasSecret(text)) fail(`${rel} holds what looks like a secret. Nothing was recorded. Rewrite it without the value.`);
+  fs.rmSync(f);
+  return text;
+}
+const git = (...a) => { const r = spawnSync('git', a, { cwd: project, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); return { ok: r.status === 0, out: `${r.stdout || ''}`, err: `${r.stderr || ''}`.trim() }; };
+
 function stateLine(run) {
   const by = (f) => cfg.stages.filter(f).map((s) => s.id).join(', ') || 'none';
   const gates = Object.keys(cfg.gates).map((g) => `${g} ${gateProblems(run, g).length ? 'not approved' : 'approved'}`).join(', ');
@@ -355,12 +394,17 @@ function beginStage(stageId) {
   }
   writeJson(path.join(run.dir, 'snapshots', `${stage.id}.json`), now);
   st.status = 'running';
+  const sandbox = sandboxCheck(), sb = run.state.sandbox || (run.state.sandbox = { begins: 0, unsandboxedAt: [] });
+  sb.begins++;
+  if (sandbox.state !== 'sandboxed') sb.unsandboxedAt = [...new Set([...(sb.unsandboxedAt || []), stage.id])];
+  st.sandbox = sandbox;
   st.ranWith = running.map((s) => s.id);
   for (const s of running) run.state.stages[s.id].ranWith = [...new Set([...(run.state.stages[s.id].ranWith || []), stage.id])];
   run.state.stages[stage.id] = st;
   save(run);
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
+  if (sandbox.state !== 'sandboxed') console.log(`Sandbox: not found (${sandbox.why}). The pack's limits on this stage are the hook's and the run script's only.`);
   if (stale.length) console.log(`Out of date now, to be run again in order: ${stale.join(', ')}`);
   for (const r of stage.reads || []) console.log(fs.existsSync(path.join(run.dir, 'handoffs', `${r}.json`)) ? `Reads:  ${base}/handoffs/${r}.json` : `No handoff ${r}: the stage that writes it was left out of this run. Tell the role so.`);
   if (stage.writes) console.log(cfg.roleHandoffs && !run.state.solo ? `Writes: ${base}/inbox/${stage.id}.json (the role writes this stage inbox file; \`end\` checks it and copies it to handoffs/${stage.writes}.json)` : `Writes: ${base}/handoffs/${stage.writes}.json`);
@@ -430,8 +474,19 @@ const commands = {
     const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${crypto.randomBytes(3).toString('hex')}`;
     const dir = path.join(runsDir, id);
     for (const d of ['handoffs', ...(cfg.roleHandoffs ? ['inbox'] : []), 'approvals', 'receipts', 'flags', 'snapshots', 'log']) fs.mkdirSync(path.join(dir, d), { recursive: true });
-    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), stages: {} });
+    const sandbox = sandboxCheck();
+    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
     fs.writeFileSync(activeFile, `${id}\n`);
+    // The run folder is the pack's working record, not part of the project's history. It is left out of git through the
+    // repository's own exclude file, which is not committed; the project's .gitignore is not touched.
+    const info = path.join(project, '.git', 'info'), exclude = path.join(info, 'exclude');
+    try {
+      if (fs.statSync(path.join(project, '.git')).isDirectory()) {
+        const have = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+        if (!have.split('\n').some((l) => /^\/?\.agent-factory\/?$/.test(l.trim()))) { fs.mkdirSync(info, { recursive: true }); fs.writeFileSync(exclude, `${have}${have && !have.endsWith('\n') ? '\n' : ''}.agent-factory/\n`); }
+      }
+    } catch (e) { console.log(`Note: .agent-factory/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
+    console.log(`Sandbox at start: ${sandbox.state} (${sandbox.why}).`);
     console.log(`Run ${id} started.\nRun folder: ${path.relative(project, dir).split(path.sep).join('/')}\nStages: ${cfg.stages.map((s) => s.id).join(' -> ')}`);
     if (tier) commands.models(tier);
   },
@@ -471,13 +526,14 @@ const commands = {
   skip(...args) {
     // One call may leave out several stages, when one agreement and one reason cover them all. Nothing is recorded unless every one may be left out.
     const run = current(), cut = args.indexOf('--by'), rest = cut >= 0 ? args.slice(cut) : [], at = rest.indexOf('--why');
-    const by = (at > 1 ? rest.slice(1, at).join(' ') : '').trim(), why = (at > 0 ? rest.slice(at + 1).join(' ') : '').trim().slice(0, 400);
-    if (cut < 1 || !/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by) || why.length < 3) fail('Give who agreed and the reason: skip <stage> [<stage> ...] --by <name> --why <reason>', 64);
+    const by = (at > 1 ? rest.slice(1, at) : at < 0 ? rest.slice(1) : []).join(' ').trim(), typed = (at > 0 ? rest.slice(at + 1).join(' ') : '').trim().slice(0, 2000);
+    if (cut < 1 || !/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by) || (at >= 0 && typed.length < 3)) fail('Give who agreed: skip <stage> [<stage> ...] --by <name>. The reason is read from notes/skip.md in the run folder, or from --why <reason> in a terminal.', 64);
     const stages = [...new Set(args.slice(0, cut))].map(stageOf);
     for (const stage of stages) {
       if (!stage.optional) fail(`Stage ${stage.id} is required in every run. It cannot be left out. Nothing was recorded.`);
       if (run.state.stages[stage.id]) fail(`Stage ${stage.id} has already been started, so it cannot be left out. Nothing was recorded.`);
     }
+    const why = at >= 0 ? typed : note(run, 'skip', 'the reason, in a sentence or two,');
     for (const stage of stages) {
       run.state.skipped = { ...(run.state.skipped || {}), [stage.id]: { by, why, time: new Date().toISOString() } };
       console.log(`Stage ${stage.id} is left out of this run (agreed by ${by}).${(stage.triggers || []).length ? ` It is required again if a changed file matches: ${stage.triggers.join(', ')}` : ''}`);
@@ -485,11 +541,60 @@ const commands = {
     save(run);
   },
   flag(stageId, ...words) {
-    const run = current(), stage = stageOf(stageId), text = words.join(' ').slice(0, 2000);
-    if (!text) fail('Give the reason: flag <stage> <text>', 64);
+    const run = current(), stage = stageOf(stageId), text = words.length ? words.join(' ').slice(0, 2000) : note(run, `flag-${stage.id}`, 'what needs review');
     const n = fs.readdirSync(path.join(run.dir, 'flags')).length + 1;
     writeJson(path.join(run.dir, 'flags', `${stage.id}.${n}.json`), { stage: stage.id, text });
     console.log('Flag recorded. Stop and tell the user.');
+  },
+  commit(...rest) {
+    // No arguments: the message is a file, so that commas, quotes and line breaks never meet the hook's command-line rule.
+    if (rest.length) fail('Usage: commit (no arguments). The message is read from commit-msg.md in the run folder.', 64);
+    if (!cfg.commit) fail('This pack does not commit.', 64);
+    const run = current(), after = cfg.commit.after, st = run.state.stages[after], rf = path.join(run.dir, 'receipts', `${after}.json`);
+    const base = path.relative(project, run.dir).split(path.sep).join('/');
+    if (!(st?.status === 'done' && st.verdict === 'pass' && fs.existsSync(rf) && readJson(rf).verdict === 'pass')) fail(`No commit: stage ${after} has not passed, or it has no receipt. Finish that stage first.`);
+    const broken = auditProblems(run);
+    if (broken.length) fail(`No commit: the run's log does not check out.\n- ${broken.join('\n- ')}`);
+    const branch = git('branch', '--show-current').out.trim();
+    if (!branch) fail('No commit: the current branch could not be read.');
+    if (cfg.commit.protectedBranches.includes(branch)) fail(`No commit on "${branch}". Work on a branch made for the task.`);
+    if (cfg.commit.branchPattern && !new RegExp(cfg.commit.branchPattern).test(branch)) fail(`No commit on "${branch}": a task branch here is named ${cfg.commit.branchHint || cfg.commit.branchPattern}. Rename it with \`git branch -m <name>\` and run this again.`);
+    const msgFile = path.join(run.dir, 'commit-msg.md');
+    if (!fs.existsSync(msgFile)) fail(`Write the commit message to ${base}/commit-msg.md first, then run this command again.`);
+    const message = fs.readFileSync(msgFile, 'utf8');
+    if (message.trim().length < 3 || message.length > 20000) fail(`${base}/commit-msg.md is empty or too long. Say what changed and why.`);
+    const badLine = message.split('\n').findIndex((l) => hasSecret(l));
+    if (badLine >= 0) fail(`No commit: line ${badLine + 1} of the commit message holds what looks like a secret. Rewrite it without the value.`);
+    // Exactly the files the stages of this run changed, as their receipts list them. A file that was changed and then removed is staged as a deletion.
+    const listed = new Set();
+    for (const s of cfg.stages) { const f = path.join(run.dir, 'receipts', `${s.id}.json`); if (run.state.stages[s.id]?.status === 'done' && fs.existsSync(f)) (readJson(f).changed || []).forEach((x) => listed.add(x)); }
+    const files = [...listed].filter((f) => fs.existsSync(path.join(project, f)) || git('ls-files', '--error-unmatch', '--', f).ok).sort();
+    if (!files.length) fail('No commit: the stages of this run changed no file.');
+    const secretFile = files.filter((f) => (cfg.secretPaths || []).some((p) => new RegExp(p, 'i').test(` ${f}`)));
+    if (secretFile.length) fail(`No commit: a secret file is among the files this run changed: ${secretFile.join(', ')}. Nothing was staged.`);
+    const add = git('add', '-A', '--', ...files);
+    if (!add.ok) fail(`No commit: git could not stage the files. ${add.err}`);
+    // The added lines of the staged change, read for a secret before anything is committed. The value itself is never printed.
+    const found = [];
+    let file = '', line = 0;
+    for (const l of git('diff', '--cached', '--no-color', '--no-ext-diff', '-U0', '--', ...files).out.split('\n')) {
+      if (l.startsWith('+++ ')) { file = l.slice(4).replace(/^b\//, ''); continue; }
+      const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l);
+      if (h) { line = Number(h[1]); continue; }
+      if (!l.startsWith('+')) continue;
+      if (hasSecret(l.slice(1))) found.push(`${file}:${line}`);
+      line++;
+    }
+    if (found.length) {
+      git('reset', '-q', '--', ...files);
+      fail(`No commit: an added line holds what looks like a secret, at ${found.slice(0, 20).join(', ')}. The files were unstaged and nothing was committed. Detected by pattern, so a secret in another form is not seen.`);
+    }
+    if (git('diff', '--cached', '--quiet', '--', ...files).ok) fail('No commit: the files this run changed are the same as in the last commit.');
+    const made = git('commit', '-q', '-F', msgFile, '--only', '--', ...files);
+    if (!made.ok) { git('reset', '-q', '--', ...files); fail(`The commit failed, and the files were unstaged. ${made.err || made.out.trim()}\nIf no identity is set, stop and tell the user: git settings are theirs.`); }
+    const sha = git('rev-parse', 'HEAD').out.trim();
+    run.state.commit = { sha, files, branch, time: new Date().toISOString() }; save(run);
+    console.log(`Committed ${files.length} file(s) on ${branch} as ${sha.slice(0, 12)}. Nothing was pushed.`);
   },
   accept(...rest) {
     const run = current(), problems = [];
@@ -633,6 +738,7 @@ const commands = {
   status() {
     const run = current();
     console.log(`Run ${run.id}: ${run.state.status}`);
+    console.log(`  sandbox: ${sandboxOf(run.state)}`);
     for (const s of cfg.stages) {
       const st = run.state.stages[s.id];
       console.log(`  ${s.id} (${s.role}): ${leftOut(run, s) ? `left out (${skipOf(run, s.id).why})` : requiredAgain(run, s).length ? 'left out, but required now by changed files' : st?.status || 'not started'}${st?.verdict ? `, verdict ${st.verdict}` : ''}${st?.ranWith?.length ? `, at the same time as ${st.ranWith.join(', ')}` : ''}`);

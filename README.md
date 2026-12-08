@@ -2,7 +2,7 @@
 
 A multi-agent software engineering team made of an orchestrator and eight Claude Code subagents, for a developer or a small team who want one request taken from requirements to a security-reviewed, tested commit on a local branch, with human approval of the plan.
 
-> **Status: 0.3.0, preview. No run has reached a commit yet.** Sonnet, all roles on Sonnet (2026-12-08, Claude Code 2.1.337, a one-route change): one run passed the security review and QA with 3 of 3 acceptance criteria verified, then stopped before the commit because the hook refused three of JARVIS's own commands (two that named the run folder, and a `git commit` whose message held braces and escaped quotes), each stop needed an answer, and the run's money cap was reached. The commit step is checked by a hook test, not yet by a live run: the refused commit was traced to an escaped quote in its message, which the hook reads as a hidden command, and JARVIS is now told to write a plain message. The pack's behavioural test therefore records 0 of 1. The deterministic checks (validator, reproducible build, hook and run-script tests) pass.
+> **Status: 0.4.0-pre.1, pre-release. 10 of its 58 claims about what it controls are below their minimum ([GOVERNANCE.md](GOVERNANCE.md) lists each one), so there is no stable version yet. No run has reached a commit yet.** Sonnet, all roles on Sonnet (2026-12-08, Claude Code 2.1.337, a one-route change): one run passed the security review and QA with 3 of 3 acceptance criteria verified, then stopped before the commit because the hook refused three of JARVIS's own commands (two that named the run folder, and a `git commit` whose message held braces and escaped quotes), each stop needed an answer, and the run's money cap was reached. The commit step is checked by a hook test, not yet by a live run: the refused commit was traced to an escaped quote in its message, which the hook reads as a hidden command, and the commit is now made by the run script, which reads its message from a file (checked by regression tests, not yet by a live run). The pack's behavioural test therefore records 0 of 1. The deterministic checks (validator, reproducible build, hook and run-script tests) pass.
 >
 > Tokens for that run, read by the run script from the host's records, up to the QA pass:
 >
@@ -116,11 +116,11 @@ For scale: the one-route change in the status note used about 3.0 million tokens
 - A policy hook checks every tool call without the model's cooperation: it refuses file edits outside the role's write paths, secret files, `.claude/` folders and changes to `CLAUDE.md`, and it asks you before a shell command in a gated category (network, package install, database, deploy, remote git); where nobody can answer, it refuses.
 - The author never reviews its own work: E.D.I.T.H. and KAREN cannot change the code they judge, and the commit is refused until QA has passed and on `main` or `master`.
 - The pack limits what a prompt injection can do; it does not prevent one. Roles are told to treat files and tool output as data, which is an instruction, and the hook and your host's permission prompt limit what an injected instruction can do.
-- The hook matches command text, so a command written to hide what it does can bypass it. The host's sandbox is required for full control. See [SECURITY.md](SECURITY.md) to report a vulnerability and [GOVERNANCE.md](GOVERNANCE.md) for the mapping to the OWASP lists, which is not a certification.
+- The hook matches command text, so a command written to hide what it does can bypass it. Turn on the host's sandbox: it limits where a shell command can write, and it does not protect files inside your project (see "Limitations" below). See [SECURITY.md](SECURITY.md) to report a vulnerability and [GOVERNANCE.md](GOVERNANCE.md) for the mapping to the OWASP lists, which is not a certification.
 
 ## What it never does
 
-These hold for the team as the pack defines it. Each is enforced by the hook only as far as the hook can match command text (see the security model).
+These hold for the team as the pack defines it. The hook holds each only as far as it can match command text (see the security model). `GOVERNANCE.md` gives the label of each claim, and says which are below their minimum.
 
 - **Push.** JARVIS is told never to push or open a remote pull request without your approval for that one action. The hook treats `git push`, `git pull`, `git fetch`, `git clone`, `gh` and similar as remote git and asks you; where nobody can answer, it refuses.
 - **Use git, except JARVIS locally.** Only JARVIS uses local git: it makes the task branch and the commit. Every other role is denied local git commands such as `add`, `commit` and `checkout`. JARVIS never runs `git init`, never sets a git setting or identity, and the hook refuses its commit before QA has passed and on `main` or `master`.
@@ -131,11 +131,11 @@ These hold for the team as the pack defines it. Each is enforced by the hook onl
 
 ## Limitations
 
-[PACK-README.md](PACK-README.md) lists the general limitations and the full table of what is enforced and what is not. Also note:
+[PACK-README.md](PACK-README.md) lists the general limitations and the table of controls with their labels. Also note:
 
 - **Status.** This is a preview. No run has reached a commit yet (see the status line above).
 - **Check the write paths against your project.** Each role's folders are fixed when the pack is generated (for example `backend/**`, `frontend/**`, `src/components/**`). If your project uses a different layout, a role's work fails its path check. Regenerate the pack from `pack.spec.json` with your project's folders.
-- **Turn on your host's sandbox.** It is the only full control; command matching can be bypassed.
+- **Turn on your host's sandbox.** Command matching can be bypassed. With the sandbox on, a shell command from the team could not write outside the project, or change `.git/config` or a file in `.git/hooks/` (recorded on Linux with Claude Code 2.1.339; `GOVERNANCE.md` has the record, and nothing is recorded for macOS yet). The sandbox does not protect files inside your project: a role that runs code can still change them, the run folder and its records included. The pack cannot turn the sandbox on. On Linux, Claude Code runs commands with no sandbox, after a warning, when `bubblewrap` or `socat` is missing; set `sandbox.failIfUnavailable` to stop that. The record was made with `sandbox.allowUnsandboxedCommands: false` and no `excludedCommands`. `run.mjs status` prints whether each stage of a run began inside the sandbox, and `verify.mjs --sandbox`, run by you in a terminal, prints what your settings files say.
 - **Local test servers are allowed.** H.E.R.B.I.E., FRIDAY and KAREN may start the project's own application bound to `127.0.0.1` for a test, and must stop it afterwards. Connecting to a database, or to any service the test did not start, needs your approval. This is an instruction: the hook reads command text and cannot fully enforce "127.0.0.1 only". In the Sonnet run KAREN's HTTP tests bound to `127.0.0.1` and closed their servers. Roles are told to check an endpoint through the project's test runner, never from the shell with a command-line client, because the hook asks before such a command.
 - **Project facts live in `docs/architecture/project-facts.md`.** VISION writes that file at onboarding and every role reads it first. The team does not write `CLAUDE.md` or `CLAUDE.local.md`.
 - **Engram (optional).** The roles can query an [Engram](https://github.com/rhanka/engram) code graph in `.engram/` to read less of the codebase. The pack does not ship, install, build or refresh it; you do, in a terminal, following Engram's own instructions. Before installing Engram, check that the npm package `@sentropic/engram` really comes from that project. [PACK-README.md](PACK-README.md) also describes an optional local documentation folder and skills from framework maintainers.
@@ -159,11 +159,11 @@ These hold for the team as the pack defines it. Each is enforced by the hook onl
 - Claude Code 2.1.323 or later, with the pack installed as a plugin.
 - Node.js 22 or later, for the policy hook and the run script.
 - A git repository with at least one commit; the run script refuses to start outside one.
-- Your host's sandbox, for full control.
+- Your host's sandbox, turned on. On Linux it needs `bubblewrap` and `socat`.
 
 ### What is in this repository
 
-The repository is the plugin, and it is also the marketplace that lists it. [PACK-README.md](PACK-README.md) covers use and what is enforced, [GOVERNANCE.md](GOVERNANCE.md) maps the pack to the OWASP agentic and LLM lists and lists your responsibilities, and [SECURITY.md](SECURITY.md) says what to do before you run it and how to report a vulnerability. The pack is generated by Agent Factory 0.1.0 from `pack.spec.json`. Regenerating it from that spec gives the same files byte for byte, with these differences in this repository: the generated `README.md` is shipped as `PACK-README.md`; `README.md`, `SECURITY.md`, `package.json` and `.claude-plugin/marketplace.json` are written by hand; and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail".
+The repository is the plugin, and it is also the marketplace that lists it. [PACK-README.md](PACK-README.md) covers use and the controls, [GOVERNANCE.md](GOVERNANCE.md) maps the pack to the OWASP agentic and LLM lists and lists your responsibilities, and [SECURITY.md](SECURITY.md) says what to do before you run it and how to report a vulnerability. The pack is generated by Agent Factory 0.1.0 from `pack.spec.json`. Regenerating it from that spec gives the same files byte for byte, with these differences in this repository: the generated `README.md` is shipped as `PACK-README.md`; `README.md`, `SECURITY.md`, `package.json` and `.claude-plugin/marketplace.json` are written by hand; and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail".
 
 ### Licence
 
