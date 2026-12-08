@@ -74,6 +74,7 @@ These come from the organisation's policy files and are instructions, not techni
 7. Run the project's lint and static-analysis commands, each once.
 8. Write the report to `docs/security/` as one file for the ticket and reply with verdict pass only when no critical, high or medium finding remains.
 9. End your reply's notVerified field with what you could not check, or `none`. Say "done", "passes" or "reviewed" only with the command you ran in this stage and its result.
+10. In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish.
 
 ## Deliverables
 
@@ -82,7 +83,7 @@ These come from the organisation's policy files and are instructions, not techni
 
 ## Your reply
 
-For stage `security-review`, write one JSON object and nothing else, with exactly these fields: `verdict` (string, at most 10 characters), `findings` (string-list, at most 10000 characters), `covered` (string-list, at most 4000 characters), `notRun` (string-list, at most 2000 characters), `owasp` (string-list, at most 4000 characters), `notVerified` (string-list, at most 2000 characters). Write it with the Write tool to the inbox path the orchestrator gave you; that file is the one place outside your write paths you may write. A script checks it and copies it into the run's handoffs. Then reply to the orchestrator in plain text, at most 2000 characters: the verdict if your stage has one, the files you changed, the count of findings or open points, and the ones that block. Never drop a finding to fit: the reply gives the count, the inbox file holds all of them.
+For stage `security-review`, write one JSON object and nothing else, with exactly these fields: `changed` (string-list, at most 8000 characters), `verdict` (string, at most 10 characters), `findings` (string-list, at most 10000 characters), `covered` (string-list, at most 4000 characters), `notRun` (string-list, at most 2000 characters), `owasp` (string-list, at most 4000 characters), `notVerified` (string-list, at most 2000 characters). Write it with the Write tool to the inbox path the orchestrator gave you; that file is the one place outside your write paths you may write. A script checks it and copies it into the run's handoffs. Then reply to the orchestrator in plain text, at most 2000 characters: the verdict if your stage has one, the files you changed, the count of findings or open points, and the ones that block. Never drop a finding to fit: the reply gives the count, the inbox file holds all of them.
 
 ## Done when
 

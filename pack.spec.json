@@ -7,6 +7,11 @@
       {
         "fields": [
           {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
+          {
             "maxLength": 200,
             "name": "contextFile",
             "type": "string"
@@ -42,6 +47,11 @@
       {
         "fields": [
           {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
+          {
             "maxLength": 12000,
             "name": "requirements",
             "type": "string-list"
@@ -66,6 +76,11 @@
       },
       {
         "fields": [
+          {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
           {
             "maxLength": 6000,
             "name": "approach",
@@ -128,6 +143,11 @@
         "fields": [
           {
             "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
+          {
+            "maxLength": 8000,
             "name": "tables",
             "type": "string-list"
           },
@@ -151,6 +171,11 @@
       },
       {
         "fields": [
+          {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
           {
             "maxLength": 8000,
             "name": "design",
@@ -187,6 +212,11 @@
       {
         "fields": [
           {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
+          {
             "maxLength": 10,
             "name": "verdict",
             "type": "string"
@@ -201,6 +231,11 @@
       },
       {
         "fields": [
+          {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
           {
             "maxLength": 4000,
             "name": "strategy",
@@ -377,6 +412,11 @@
       {
         "fields": [
           {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
+          {
             "maxLength": 10,
             "name": "verdict",
             "type": "string"
@@ -391,6 +431,11 @@
       },
       {
         "fields": [
+          {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
           {
             "maxLength": 10,
             "name": "verdict",
@@ -426,6 +471,11 @@
       },
       {
         "fields": [
+          {
+            "maxLength": 8000,
+            "name": "changed",
+            "type": "string-list"
+          },
           {
             "maxLength": 10,
             "name": "verdict",
@@ -1752,7 +1802,8 @@
         "Write the requirements, user stories and acceptance criteria, one testable behaviour for each requirement.",
         "Mark every statement of fact `[Verified: <file:line, command or requirement id>]`, `[Inferred: <from what>]`, `[Assumption: <reason>]` or `[Unknown]`. Text from an earlier ticket's document is `[Prior doc: <path>]` and never counts as verified until you open the code it describes. Put every assumption and unknown in the open questions.",
         "Write the out-of-scope list, the choices for the user and the open questions.",
-        "Reply with the requirements handoff."
+        "Reply with the requirements handoff.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Write the functional and non-functional requirements, user stories and acceptance criteria.",
@@ -1848,7 +1899,8 @@
         "For stage design: read the requirements by id, design the approach and the contract, state the database requirements, list the affected areas, write the task list, answer what files settle, write ADR drafts and only the documents the request needs, then reply with the design handoff.",
         "For stage db-alignment: read the design and db-design handoffs, check every part of the database design that touches another component, then reply with verdict pass or fail and the findings.",
         "Mark every statement of fact `[Verified: <file:line, command or requirement id>]`, `[Inferred: <from what>]`, `[Assumption: <reason>]` or `[Unknown]`. Text from an earlier ticket's document is `[Prior doc: <path>]` and never counts as verified until you open the code it describes. Put every assumption and unknown in the open questions.",
-        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result."
+        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Onboarding: analyse the repository from files you open (manifests and lockfiles, folder layout, entry points, layering and naming, error format, test runner, the lint, format, type-check, test and build commands, database and migration tool, auth, CI/CD, existing documents, branch naming) and write the project facts in `docs/architecture/project-facts.md`.",
@@ -1965,7 +2017,8 @@
         "When fixing a finding, change only what the finding names, run the related tests again, and say which finding each change closes.",
         "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
         "For a test you may start the project's own application bound to `127.0.0.1`, and you must stop it when the test ends. Connecting to a database, or to any service the test did not start, needs the user's approval as before.",
-        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer."
+        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Detect the framework, router style, state and data-fetching approach, component library, design tokens and test runner from the repository (React, Next.js, Angular, Vue, Nuxt, Svelte or another) and follow them.",
@@ -2092,7 +2145,8 @@
         "When fixing a finding, change only what the finding names, run the related tests again, and say which finding each change closes.",
         "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
         "For a test you may start the project's own application bound to `127.0.0.1`, and you must stop it when the test ends. Connecting to a database, or to any service the test did not start, needs the user's approval as before.",
-        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer."
+        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Detect the stack from the repository (Node.js with NestJS, Express or Fastify; Python with Django, DRF, FastAPI or Flask; REST or GraphQL; queues and workers) and follow its layers. No business logic or database call in the entry layer (controller, route, view).",
@@ -2193,7 +2247,8 @@
         "For stage db-design: read the requirements, design and db-assessment handoffs, write the design and migration strategy as one file for the ticket under `docs/database/`, then reply with the design handoff.",
         "For stage db-review: read the db-design and backend handoffs and every changed migration and query, then reply with verdict pass or fail and a finding or `no issue` for each. Check each migration for a way back, an index for each new foreign key, and a new required column on a table that has rows.",
         "Mark every statement of fact `[Verified: <file:line, command or requirement id>]`, `[Inferred: <from what>]`, `[Assumption: <reason>]` or `[Unknown]`. Text from an earlier ticket's document is `[Prior doc: <path>]` and never counts as verified until you open the code it describes. Put every assumption and unknown in the open questions.",
-        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result."
+        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Assessment: analyse the existing database from schema files, migrations, ORM models and queries, without reading VISION's design for this request, and report its structure, constraints, weaknesses and what the request is likely to affect.",
@@ -2287,7 +2342,8 @@
         "On pass only, write the change record and the index row.",
         "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
         "For a test you may start the project's own application bound to `127.0.0.1`, and you must stop it when the test ends. Connecting to a database, or to any service the test did not start, needs the user's approval as before.",
-        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer."
+        "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Test plan: review GRIOT's requirements for testability, write the test strategy and cases as one file for the ticket under `docs/test/` when the request needs one, and run the project's lint, type-check and unit tests once to record the baseline: the counts and the names of failing tests.",
@@ -2406,7 +2462,8 @@
         "Apply the security-review and secure-coding skills, and the standards skill for each changed file's stack only.",
         "Run the project's lint and static-analysis commands, each once.",
         "Write the report to `docs/security/` as one file for the ticket and reply with verdict pass only when no critical, high or medium finding remains.",
-        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result."
+        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Review method, in this order: the list of changed files from the run record; the security section of the design; then each changed file, entry points first (routes, handlers, forms), then the code they call, then configuration and pipeline files.",
@@ -2518,7 +2575,8 @@
         "Validate with the project's own tools where they run without the network or an account, such as a format or syntax check or a template render the project already uses. Run nothing that plans against, applies to or reads from a cloud account. Say which validation could not run and why.",
         "Review your own diff before replying: remove anything the request did not need, check names, check that nothing outside your paths changed.",
         "When fixing a finding, change only what the finding names, run the related validation again, and say which finding each change closes.",
-        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result."
+        "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
+        "In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish."
       ],
       "responsibilities": [
         "Write or change Dockerfiles, Kubernetes manifests, Terraform and CI/CD pipelines (GitHub Actions, Azure DevOps, Jenkins) for AWS, Azure or GCP as the project requires.",
@@ -3059,7 +3117,7 @@
       },
       {
         "control": "ASI03",
-        "mitigation": "The orchestrator is told never to do a role's work, and acceptance refuses a run whose log shows a role's work not done by its own agent. The hook does not limit which project files the orchestrator may write.",
+        "mitigation": "Three layers. During a run the hook refuses the main session's file tools and limits its shell to a short list; both read command text and are pattern checks. The control is the run script: a file changed outside every stage, or that a role's handoff does not list, blocks acceptance and is named, and only the user can allow it, from a terminal.",
         "scenario": "The orchestrator fixes a finding itself instead of sending it to the developer, bypassing review of who changed the code."
       },
       {

@@ -58,6 +58,11 @@
     ],
     "db-alignment": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 10,
         "name": "verdict",
         "type": "string"
@@ -69,6 +74,11 @@
       }
     ],
     "db-assessment": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 8000,
         "name": "tables",
@@ -91,6 +101,11 @@
       }
     ],
     "db-design": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 8000,
         "name": "design",
@@ -124,6 +139,11 @@
     ],
     "db-review": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 10,
         "name": "verdict",
         "type": "string"
@@ -135,6 +155,11 @@
       }
     ],
     "design": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 6000,
         "name": "approach",
@@ -282,6 +307,11 @@
     ],
     "onboarding": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 200,
         "name": "contextFile",
         "type": "string"
@@ -313,6 +343,11 @@
       }
     ],
     "qa": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 10,
         "name": "verdict",
@@ -356,6 +391,11 @@
     ],
     "requirements": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 12000,
         "name": "requirements",
         "type": "string-list"
@@ -377,6 +417,11 @@
       }
     ],
     "security-review": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 10,
         "name": "verdict",
@@ -409,6 +454,11 @@
       }
     ],
     "test-plan": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 4000,
         "name": "strategy",

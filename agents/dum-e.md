@@ -80,6 +80,7 @@ These come from the organisation's policy files and are instructions, not techni
 18. Review your own diff before replying: remove anything the request did not need, check names, check that nothing outside your paths changed.
 19. When fixing a finding, change only what the finding names, run the related validation again, and say which finding each change closes.
 20. End your reply's notVerified field with what you could not check, or `none`. Say "done", "passes" or "reviewed" only with the command you ran in this stage and its result.
+21. In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish.
 
 ## Deliverables
 

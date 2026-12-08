@@ -70,6 +70,7 @@ These come from the organisation's policy files and are instructions, not techni
 8. Mark every statement of fact `[Verified: <file:line, command or requirement id>]`, `[Inferred: <from what>]`, `[Assumption: <reason>]` or `[Unknown]`. Text from an earlier ticket's document is `[Prior doc: <path>]` and never counts as verified until you open the code it describes. Put every assumption and unknown in the open questions.
 9. Write the out-of-scope list, the choices for the user and the open questions.
 10. Reply with the requirements handoff.
+11. In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish.
 
 ## Deliverables
 
@@ -78,7 +79,7 @@ These come from the organisation's policy files and are instructions, not techni
 
 ## Your reply
 
-For stage `requirements`, write one JSON object and nothing else, with exactly these fields: `requirements` (string-list, at most 12000 characters), `outOfScope` (string-list, at most 3000 characters), `openQuestions` (string-list, at most 4000 characters), `files` (string-list, at most 2000 characters). Write it with the Write tool to the inbox path the orchestrator gave you; that file is the one place outside your write paths you may write. A script checks it and copies it into the run's handoffs. Then reply to the orchestrator in plain text, at most 2000 characters: the verdict if your stage has one, the files you changed, the count of findings or open points, and the ones that block. Never drop a finding to fit: the reply gives the count, the inbox file holds all of them.
+For stage `requirements`, write one JSON object and nothing else, with exactly these fields: `changed` (string-list, at most 8000 characters), `requirements` (string-list, at most 12000 characters), `outOfScope` (string-list, at most 3000 characters), `openQuestions` (string-list, at most 4000 characters), `files` (string-list, at most 2000 characters). Write it with the Write tool to the inbox path the orchestrator gave you; that file is the one place outside your write paths you may write. A script checks it and copies it into the run's handoffs. Then reply to the orchestrator in plain text, at most 2000 characters: the verdict if your stage has one, the files you changed, the count of findings or open points, and the ones that block. Never drop a finding to fit: the reply gives the count, the inbox file holds all of them.
 
 ## Done when
 

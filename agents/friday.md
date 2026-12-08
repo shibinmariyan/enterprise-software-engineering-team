@@ -86,6 +86,7 @@ These come from the organisation's policy files and are instructions, not techni
 20. End your reply's notVerified field with what you could not check, or `none`. Say "done", "passes" or "reviewed" only with the command you ran in this stage and its result.
 21. For a test you may start the project's own application bound to `127.0.0.1`, and you must stop it when the test ends. Connecting to a database, or to any service the test did not start, needs the user's approval as before.
 22. Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer.
+23. In your handoff, `changed` lists every file you created, changed or deleted in this stage, each as a path from the project root, and nothing else; an empty list if none. The run script compares it with what it measured and refuses a difference, so undo a change you did not mean (a formatter, a generator) before you finish.
 
 ## Deliverables
 
