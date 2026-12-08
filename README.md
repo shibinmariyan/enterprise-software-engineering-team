@@ -1,6 +1,6 @@
 # enterprise-software-engineering-team
 
-A Claude Code plugin: a software engineering team that takes one development request from requirements to a reviewed, tested commit on a local task branch. You talk only to the orchestrator, JARVIS. It runs eight specialist roles as separate subagents, each with its own tools and write paths.
+A multi-agent software engineering team for Claude Code. An orchestrator and eight subagents (business analyst, architect, database architect, backend, frontend, DevOps, security reviewer, QA) take one request from requirements to a security-reviewed, tested commit on a local branch, with human approval of the plan.
 
 > **Status: 0.3.0, preview. No run has reached a commit yet.** One live run was made on 2026-12-08 (Claude Code 2.1.337, JARVIS on Opus, a one-route change). Five stages ran and the security review passed. QA returned `fail` because one acceptance criterion needed a test server on 127.0.0.1 and nobody was there to approve it, so the team stopped without committing. The pack has changed since that run (local test servers allowed, database commands gated, more secret files refused, project facts moved to `docs/`) and has not been run live again. The pack's own behavioural test therefore records 0 of 1. The deterministic checks (validator, reproducible build, hook and run-script tests) pass.
 
@@ -18,15 +18,51 @@ A Claude Code plugin: a software engineering team that takes one development req
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
 | KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/`, `docs/INDEX.md` |
 
+## How it is built
+
+```mermaid
+flowchart TD
+    U([You]) -->|request and approvals| J[JARVIS orchestrator]
+    J -->|starts one role per stage, with a model tier| R[Role subagent]
+    J -->|begin, end, skip, approve, accept| S[Run script]
+    R -->|code and documents, own write paths only| P[(Project files)]
+    R -->|handoff| I[(Inbox file)]
+    I --> S
+    S -->|checks, then copies| H[(Run folder: handoffs, verdicts, usage)]
+    S -->|status and verdicts| J
+    K{{Policy hook}} -. checks tool calls .-> R
+    K -. checks role starts and git .-> J
+    J -->|commit after QA passes| G[(Local task branch)]
+```
+
+You talk only to JARVIS. Each role is a separate subagent with its own tools and write paths. The run script is a fixed program that JARVIS is told to run; the policy hook works without the model's cooperation.
+
 ## How a run flows
 
-```
-onboarding* → requirements* → [design* ∥ db-assessment*] → db-design* → db-alignment*✔
-  → test-plan* → PLAN APPROVAL → [backend* ∥ frontend* ∥ infrastructure*]
-  → db-review*✔ → security-review✔ → qa✔ → commit on the task branch
+```mermaid
+flowchart LR
+    A([Request]) --> B{JARVIS sizes it}
+    B --> ON[onboarding]:::opt --> RQ[requirements]:::opt
+    RQ --> DS[design]:::opt & DA[db-assessment]:::opt
+    DS & DA --> DD[db-design]:::opt --> AL[db-alignment]:::opt --> TP[test-plan]:::opt
+    TP --> PA{{Plan approval by you}}
+    subgraph BUILD [build]
+        BE[backend]:::opt
+        FE[frontend]:::opt
+        INF[infrastructure]:::opt
+    end
+    PA --> BE & FE & INF
+    BE & FE & INF --> DR[db-review]:::opt --> SR[security-review] --> QA[qa] --> C([Commit on local task branch])
+    AL -. "fail: back to db-design" .-> DD
+    DR -. "fail: back to the author" .-> BUILD
+    SR -. "fail: back to the author, at most 3 times" .-> BUILD
+    QA -. "fail: back to the author" .-> BUILD
+    classDef opt stroke-dasharray: 5 5
 ```
 
-`*` optional: JARVIS asks you before leaving it out. Only the security review and QA can never be left out. `✔` a verdict that blocks everything after it until it is `pass`. `∥` runs at the same time. A failed review sends the work back to the role that wrote it, at most 3 times; then the run stops for you. db-alignment and db-review come back automatically when database files change.
+Dashed boxes are optional stages. The security review and QA always run.
+
+JARVIS asks you before leaving an optional stage out. `design` and `db-assessment` run at the same time, and so do `backend`, `frontend` and `infrastructure`. db-alignment, db-review, the security review and QA each give a verdict that blocks everything after it until it is `pass`. A failed verdict sends the work back to the stage of the role that wrote it, at most 3 times for a stage; then the run stops for you. db-alignment and db-review come back automatically when database files change.
 
 The team never pushes, opens a pull request, installs a package, uses the network or deploys. Those actions need your approval each time.
 
