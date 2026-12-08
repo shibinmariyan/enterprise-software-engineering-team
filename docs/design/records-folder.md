@@ -1,10 +1,12 @@
 # Design note: a records folder with a tracker, state, templates and tickets
 
-Status: approved by the owner on 2026-12-09. No code is written yet.
+Status: approved by the owner on 2026-12-09. Step 1 is built: the tickets, their status, the tracker and the board. Steps 2 to 4 are not built.
 
 ## The problem
 
-The team keeps no board and no status of work in progress. Its documents are written per ticket, so no single document says how a feature works now. A later task finds earlier work only through a flat list of finished tickets. The record of which files a ticket changed is spread over handoffs and receipts in a run folder that is local and named by a run id.
+This section describes the team before this work. Step 1 has since given it a board and a status for each ticket, kept by the run script and readable by every role.
+
+Before step 1 the team kept no board and no status of work in progress. Its documents are written per ticket, so no single document says how a feature works now. A later task finds earlier work only through a flat list of finished tickets. The record of which files a ticket changed is spread over handoffs and receipts in a run folder that is local and named by a run id.
 
 ## The design in one line
 
@@ -58,6 +60,8 @@ There is no index file in `docs/`. `board --feature <feature>` reads the headers
 | Feature design, `docs/lld/features/<feature>.md` | VISION | Only when the ticket changes the feature's design |
 
 No role writes the tracker or the state files. The hook refuses it, as it refuses the run folder today.
+
+Every role may read them. The board is the team's own: JARVIS reads it with `board` at the start of a task and gives each role the ticket id and the tracker's path, and a role opens the tracker or a ticket's status log with its Read tool when it needs to know what else is open or what was done before. One writer, many readers: that is what keeps the board true.
 
 ## Status flow
 

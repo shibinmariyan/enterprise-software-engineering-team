@@ -321,3 +321,17 @@ test('a connector to a ticketing system is refused to every role, and during a r
   }
   for (const tool of ['mcp__jira__get_issue', 'mcp__jira__add_comment']) assert.equal(f.hook('main', tool, { issue: 'PROJ-142' }).decision, 'ask', tool);
 });
+
+test('every role may read the board and a ticket\'s status log; none may write them', () => {
+  const f = project();
+  f.must('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
+  f.start('EXP-7').planned();
+  f.must('begin', 'backend');
+  const board = path.join(records(f), 'TRACKER.md'), history = path.join(records(f), 'tickets', 'EXP-7', 'status.jsonl');
+  for (const role of ['griot', 'vision', 'friday', 'herbie', 'jocasta', 'karen', 'edith', 'dum-e']) {
+    for (const file of [board, history]) {
+      assert.notEqual(f.hook(role, 'Read', { file_path: file }).decision, 'deny', `${role} reads ${path.basename(file)}`);
+      assert.equal(f.hook(role, 'Write', { file_path: file, content: 'x' }).decision, 'deny', `${role} writes ${path.basename(file)}`);
+    }
+  }
+});

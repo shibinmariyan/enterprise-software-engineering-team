@@ -243,6 +243,7 @@ The team keeps a record of each task as a ticket, so that a later session can se
 - **`TRACKER.md` is generated** from the status logs after every change. An edit to it is overwritten, and `board --rebuild` writes it again if it is lost.
 - **`board`** prints at most 15 lines: what waits for your approval, what waits for you, what is blocked or sent back, what is in progress and with which role, and what was finished in the last 7 days. It writes nothing.
 - **By hand** a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`.
+- **The board is the team's own.** JARVIS reads it at the start of a task and gives each role the ticket id. Every role may read the tracker and a ticket's status log; only the run script writes them.
 
 | Command | What it does |
 |---|---|
@@ -376,7 +377,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 188 of 188 pass |
+| Automated tests of the hook and the run script (`npm test`) | 189 of 189 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -406,7 +407,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
-| `tests/regression/tickets.test.mjs` | 20 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, and a role cannot write the records |
+| `tests/regression/tickets.test.mjs` | 21 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, and a role cannot write the records |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
