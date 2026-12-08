@@ -2,7 +2,7 @@
 
 This page lists what the team does not do, does not check, or has not been tested for. Read it before you rely on a run. [PACK-README.md](PACK-README.md) has the general limitations and the table of controls, and [GOVERNANCE.md](GOVERNANCE.md) has the label and the test behind every claim.
 
-This is a pre-release, and no run has reached a commit yet. [README.md](README.md#results-for-this-version) says what has been run.
+This is version 0.4.0, the long-term support version, and no run has reached a commit on it yet. [README.md](README.md#results-for-this-version) says what has been run.
 
 ## Setup and environment
 

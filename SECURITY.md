@@ -6,11 +6,10 @@ This page says which versions get security fixes, how to report a vulnerability,
 
 | Version | Security fixes |
 |---|---|
-| The `0.4.x` line, from 0.4.0 | yes, for one year from the day 0.4.0 is released |
-| The latest pre-release (see [CHANGELOG.md](CHANGELOG.md)), until 0.4.0 is released | yes |
-| Any earlier release | no; update to the latest |
+| The `0.4.x` line, from 0.4.0 | yes, until 2027-12-09 |
+| Any earlier release, every pre-release included | no; update to the latest `0.4.x` |
 
-Version 0.4.0 is the long-term support line. It is not released yet: every release so far is a pre-release. When it is released, its date and the last day of support are written here.
+Version 0.4.0 is the long-term support line. It was released on 2026-12-09, and its last day of support is 2027-12-09. It is kept on the branch `release/0.4.0`, and each `0.4.x` version has a tag.
 
 During the year, a security fix for the `0.4.x` line is published as a new `0.4.x` version; update to the latest of them. The support covers security fixes only, not new features, and the project has one maintainer, so there is no guaranteed response time.
 

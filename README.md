@@ -418,7 +418,7 @@ If `show` reports a problem, the team is blocked until you fix or remove the fil
 
 ## Results for this version
 
-These are the results for this version, 0.4.0-pre.2.
+These are the results for this version, 0.4.0.
 
 | Check | Result |
 |---|---|
@@ -433,7 +433,7 @@ These are the results for this version, 0.4.0-pre.2.
 
 The ones most likely to affect you:
 
-- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
+- **No run has reached a commit yet.** This is version 0.4.0, the long-term support version: security fixes for one year, until 2027-12-09 ([SECURITY.md](SECURITY.md#supported-versions)). It is shown by automated tests only. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
 - **A role that writes code is not held to folders.** It may write any project file that is not reserved, secret or protected, and, once a plan with a file list is approved, only what the list gives it. On the light path there is no list. A policy file can keep a path for a role.
 - **A change to the run's records or to git's hook files is detected, not prevented.** The run stops until you run `clear-tamper`.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.

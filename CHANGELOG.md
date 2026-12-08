@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+The long-term support version. Security fixes for the `0.4.x` line are published for one year, until 2027-12-09; `SECURITY.md` has the terms.
+
+- The files of the team are those of 0.4.0-pre.2 as it stood on `main` on 2026-12-09, with every change listed in that section below, the security fixes included. Only the version number and the documents that state it changed.
+- Every earlier version, the tag `v0.4.0-pre.2` included, is without the security fixes. Update to this one.
+- What this version has not been through: a live run that reached a commit. The automated tests pass, 303 of 303. `RESULTS.md` records a live run when one is made.
+- 2 of the 58 claims in `GOVERNANCE.md` are below their minimum, ASI05.b and ASI05.c, accepted by the owner with the host's sandbox as their stated control.
+
 ## 0.4.0-pre.2
 
 - Version number: this release was first numbered 0.4.1-pre.1 on `main`. No tag of that number was made. It is renumbered 0.4.0-pre.2, because the next stable version is 0.4.0.
