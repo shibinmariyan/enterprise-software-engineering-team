@@ -69,22 +69,44 @@ const HANDOFF = {
 
 // The role of each stage the harness runs. A stage's role makes one tool call through the hook, as a real role makes many:
 // the run script reads the audit log for them before it accepts or commits a run.
-const ROLE = { 'test-plan': 'karen', backend: 'herbie', 'security-review': 'edith', qa: 'karen' };
+const { stateDir: stateDirOf } = await import(path.join(PACK, 'hooks', 'protect.mjs'));
+// The records kept outside the project go to the suite's own temporary folder, never to the home folder.
+process.env.AGENT_TEAM_STATE = path.join(TMP, 'state');
+let calls = 0;
+const ROLE = { 'test-plan': 'karen', backend: 'herbie', frontend: 'friday', infrastructure: 'dum-e', 'security-review': 'edith', qa: 'karen' };
 
 class Project {
   constructor(dir) {
     this.dir = dir;
-    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, AGENT_TEAM_RECORDS: path.join(TMP, 'no-records') };
+    // CLAUDECODE is emptied: the suite itself may run inside an agent session, and `run()` stands for the user's own terminal.
+    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, CLAUDECODE: '', AGENT_TEAM_RECORDS: path.join(TMP, 'no-records'), AGENT_TEAM_STATE: path.join(TMP, 'state') };
   }
 
-  /** One hook call. `caller` is a role name, or 'main' for the session that started the run. Returns { decision, reason }. */
-  hook(caller, tool, input) {
-    const payload = { tool_name: tool, tool_input: input, cwd: this.dir };
+  /**
+   * One hook call. `caller` is a role name, or 'main' for the session that started the run. Returns { decision, reason }.
+   * `effect`, when given, is what the call does: it runs between the hook's two events, and only when the call was not refused.
+   * The host sends the second event after every call that ran, so the harness does too.
+   */
+  hook(caller, tool, input, effect) {
+    const payload = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, cwd: this.dir, tool_use_id: `call-${++calls}` };
     if (caller !== 'main') payload.agent_type = `${NAME}:${caller}`;
-    const r = spawnSync('node', [HOOK], { input: JSON.stringify(payload), env: this.env, encoding: 'utf8' });
-    if (!r.stdout.trim()) return { decision: 'pass', reason: '', stderr: r.stderr };
-    const o = JSON.parse(r.stdout).hookSpecificOutput;
-    return { decision: o.permissionDecision, reason: o.permissionDecisionReason };
+    const send = (p) => spawnSync('node', [HOOK], { input: JSON.stringify(p), env: this.env, encoding: 'utf8' });
+    const r = send(payload);
+    let out = { decision: 'pass', reason: '', stderr: r.stderr };
+    if (r.stdout.trim()) { const o = JSON.parse(r.stdout).hookSpecificOutput; out = { decision: o.permissionDecision, reason: o.permissionDecisionReason }; }
+    if (out.decision === 'deny') return out;
+    if (effect) effect();
+    const after = send({ ...payload, hook_event_name: 'PostToolUse' });
+    if (after.stdout.trim() || after.status !== 0) throw new Error(`the hook's second event failed: ${after.stdout}${after.stderr}`);
+    return out;
+  }
+
+  /** The main session writes one of its own files in the run folder with the Write tool. */
+  note(name, text) {
+    const file = path.join(this.runDir, name);
+    const r = this.hook('main', 'Write', { file_path: file, content: text }, () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); });
+    if (r.decision !== 'pass') throw new Error(`setup: the main session could not write ${name}: ${r.reason}`);
+    return this;
   }
 
   bash(caller, command) { return this.hook(caller, 'Bash', { command }); }
@@ -92,6 +114,8 @@ class Project {
   /** The run script, called as a person would from a terminal: no hook in the way. */
   run(...args) {
     const r = spawnSync('node', [RUN, ...args], { env: this.env, cwd: this.dir, encoding: 'utf8' });
+    // The tests run outside the host's sandbox. After `start`, the user's own word that the run may go on is given, unless `this.optOut` is false.
+    if (args[0] === 'start' && r.status === 0 && this.optOut !== false) spawnSync('node', [RUN, 'allow-unsandboxed', '--by', 'Sam'], { env: this.env, cwd: this.dir, encoding: 'utf8' });
     return { code: r.status, out: (r.stdout + r.stderr).trim() };
   }
 
@@ -108,7 +132,15 @@ class Project {
     return path.join(base, fs.readFileSync(path.join(base, 'ACTIVE'), 'utf8').trim());
   }
 
-  inbox(stage, extra = {}) { put(this.runDir, `inbox/${stage}.json`, JSON.stringify({ ...HANDOFF[stage], ...extra })); }
+  /** Where the user's approvals and skips of the active run are kept: outside the project. */
+  get decided() { return stateDirOf(this.dir, NAME, path.basename(this.runDir)); }
+
+  /** The stage's role writes its inbox file with the Write tool, as a real role does. */
+  inbox(stage, extra = {}) {
+    const file = path.join(this.runDir, 'inbox', `${stage}.json`), text = JSON.stringify({ ...HANDOFF[stage], ...extra });
+    const r = this.hook(ROLE[stage], 'Write', { file_path: file, content: text }, () => put(this.runDir, `inbox/${stage}.json`, text));
+    if (r.decision !== 'pass') throw new Error(`setup: ${ROLE[stage]} could not write its inbox file: ${r.reason}`);
+  }
 
   must(...args) {
     const r = this.run(...args);

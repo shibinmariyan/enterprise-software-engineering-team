@@ -6,10 +6,13 @@ This page says which versions get security fixes, how to report a vulnerability,
 
 | Version | Security fixes |
 |---|---|
-| The latest release (see [CHANGELOG.md](CHANGELOG.md)) | yes |
+| The `0.4.x` line, from 0.4.0 | yes, for one year from the day 0.4.0 is released |
+| The latest pre-release (see [CHANGELOG.md](CHANGELOG.md)), until 0.4.0 is released | yes |
 | Any earlier release | no; update to the latest |
 
-Every release so far is a pre-release. A fix is published as a new version, not as a patch to an old one.
+Version 0.4.0 is the long-term support line. It is not released yet: every release so far is a pre-release. When it is released, its date and the last day of support are written here.
+
+During the year, a security fix for the `0.4.x` line is published as a new `0.4.x` version; update to the latest of them. The support covers security fixes only, not new features, and the project has one maintainer, so there is no guaranteed response time.
 
 ## Reporting a vulnerability
 
@@ -37,7 +40,7 @@ What happens next:
 
 Report these:
 
-- a way for a role or the orchestrator to do something the policy hook is meant to refuse or ask about, such as writing outside its write paths, reading a secret file, using git, or running a gated command without the prompt;
+- a way for a role or the orchestrator to do something the policy hook is meant to refuse or ask about, such as writing a file it may not write, reading a secret file, using git, or running a gated command without the prompt;
 - a way to change or forge the run's records, approvals or audit log without the run script noticing, where the documents say it is detected;
 - a way for a policy layer file to go below the fixed floor in [POLICY-LAYERS.md](POLICY-LAYERS.md);
 - a secret that the handoff or commit check should have matched and did not;
@@ -129,7 +132,7 @@ What it does to limit the effect:
 The open limits:
 
 - Command matching can be bypassed. The hook reads the command text. A command written to hide what it does can avoid the match. The hook asks for approval on some forms that hide a command (inline code, a nested shell), but it cannot catch every form.
-- An injected developer role can still write harmful code inside its own write paths. The hook limits where a developer writes, not what it writes. Only review and your own reading of the diff stand between that code and a commit.
+- An injected developer role can still write harmful code in a file it may write. The hook limits which files a developer writes, not what it writes. No role is held to fixed folders, so in a run with no approved file list that is any project file outside the reserved, secret and protected paths. Only review and your own reading of the diff stand between that code and a commit.
 - Reviewer detection has not been measured. Nobody has measured how often E.D.I.T.H. or KAREN notice an injection, a planted instruction or harmful code. Do not assume they will.
 - The run script detects a skipped or failed step. It does not stop a model that decides not to run it.
 
@@ -143,7 +146,7 @@ The open limits:
 | Other folders you treat as secret | Add them to `secretPaths` in a policy file (see [Customise the policy](README.md#customise-the-policy)); then no role may read or change them | the hook |
 | `CLAUDE.md` and `CLAUDE.local.md` | May be read, never changed | the hook |
 | `.claude/` folders, in the project and in your home folder | No role reads or writes them | the hook |
-| Project code and documents | Any role may read them. A role writes only inside its own write paths | the hook for file tools; the run script's changed-file check for the shell, which detects and does not prevent |
+| Project code and documents | Any role may read them. A role writes only what the approved file list gives it, never a file reserved for another role, and never another role's document ([README.md](README.md#who-may-write-what)) | the hook for file tools; the run script's changed-file check for the shell, which detects and does not prevent |
 | Folders no role should change | Add them to `forbiddenPaths` in a policy file | the hook |
 | A secret written into a handoff, a note, a commit message or a staged change | The stage or the commit is refused, and the file and line are named, never the value | the run script, by pattern |
 | Production data and customer records | Roles are told never to store them | an instruction only; nothing checks it |
@@ -153,6 +156,7 @@ The open limits:
 
 - **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
 - **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
+- **The team writes in one repository.** A run starts only in the top folder of a git repository. A repository inside the project, such as a submodule or a second clone, is refused to every role by the hook, and a change there fails the stage.
 - **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
 - **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
 - **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.

@@ -10,6 +10,19 @@
 - A ticket is the team's local record, not a ticket in Jira, ClickUp, Zoho Sprints or another system. Its id has two sources: the user gives it, or JARVIS reads it before the run through a connector the user set up. The pack ships no connector, and nothing is written back. `ticket new --source <name>` records where the id came from, and the tracker shows it.
 - The changed-file check leaves out `.agent-team/records/`, as it leaves out the run folder. A change there by a route the hook does not read is not detected.
 - A run started without `--ticket` is unchanged.
+- Changed: the roles that write code are no longer held to fixed folders. H.E.R.B.I.E., FRIDAY, KAREN and DUM-E had lists such as `backend/**` and `src/components/**`, which fitted one layout. In a default NestJS, Django, FastAPI or Next.js project, and in an Nx or Turborepo workspace, most files could be written by no role. Their write path is now `**` in `hooks/policy.json`, `run-config.json` and `pack.spec.json`.
+- New: an entry of the plan's file list names the role that writes the file, in brackets after the path. The hook refuses the file to every other role, and the run script checks it when the stage ends. The gate refuses a list whose brackets hold anything but a role that can write the file. An entry with no brackets is open to every role that writes code.
+- New: reserved paths (`reservedPaths`). Pipeline, container, deployment and repository tooling files are written by DUM-E only, wherever they sit. Each role's folder under `docs/` is written by that role only, and the rest of `docs/` by nobody. No role writes `.agent-team/`, `node_modules/`, `.engram/`, `.docs-cache/`, `.vscode/` or `.idea/`.
+- Changed: when stages work at the same time, a changed file that two of their roles could both have written belongs to the stage whose handoff lists it. A file no handoff lists fails the stage that ends last. A file two handoffs list fails the second.
+- A policy file can hold a role to folders again: remove `**` from its write paths and add the folders.
+- The role files and the orchestrator's skill no longer name folders. VISION records the layout in the project facts at onboarding.
+- New: a policy file can change the reserved paths. `reservedPaths.<role>.add` keeps a path for a role and needs no approval; it is checked beside the pack's own rules and cannot open a path the pack keeps. `reservedPaths.<role>.remove` takes a container or deployment path off the pack's list, directly in the organisation file and on your approval in the project file. Pipeline and repository tooling files, each role's documents and the pack's records cannot be taken off.
+- Changed: the reserved rule for DUM-E is now two rules, one for pipeline and repository tooling files and one for container and deployment files. The words in a refusal changed with it.
+- Changed: a changed file that git ignores is not counted as part of a stage's change, at any depth. Before, `apps/api/dist/` in a workspace failed the stage. A file kept for a role, a forbidden path and a file git tracks are still counted. The stage's result says how many files were left out.
+- New: no role writes inside a second git repository in the project folder (a submodule, a nested clone). The hook refuses the write and the run script fails a stage that changed a file there.
+- Changed: `start` in a folder that is not the top of a repository says why. In a folder that holds repositories it lists them; in a folder below the top of one it names the top.
+- Fixed: with no fixed folders, a role's shell write to a protected path (`.git/`, `.claude/`, `CLAUDE.md`) was no longer refused by its write paths. The hook now refuses it by name.
+- Not changed, and listed in `LIMITATIONS.md`: a run works in one repository, so work that spans two needs a run in each.
 - One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - Every role may read the tracker and a ticket's status log, and JARVIS gives each role the ticket id. Only the run script writes them.
@@ -32,6 +45,17 @@
 - Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
 - Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
 - 44 new tests in `tests/regression/tickets.test.mjs`.
+- `SECURITY.md`: version 0.4.0 will be the long-term support line, with security fixes for one year from the day it is released. It is not released yet.
+- **Security fixes.** Every earlier version is affected; update to this one. A security advisory gives the detail.
+  - Approving a gate and skipping a stage are now commands the user runs in their own terminal. The hook refuses `approve`, `skip`, `prune`, `allow-unsandboxed` and `clear-tamper` to the team, and the run script refuses them inside an agent session. Approvals are kept outside the project, in `~/.agent-team/state`.
+  - A change to the run folder, to `.git/config` or to `.git/hooks/` during a run is found after the tool call, and the run stops until the user runs `clear-tamper`. Detected, not prevented.
+  - More commands that hide what they run are asked about: inline code given to an interpreter, and editor and archive commands that run another program.
+  - `begin` is refused outside the host's sandbox until the user runs `allow-unsandboxed --by <name>`, for one run.
+  - A second note of the active run is kept outside the project, so removing the one in the project does not free the main session.
+  - **This changes how you work:** you now type the approval yourself, and a run needs the sandbox or your word. `SKILL.md` and `stages/test-plan.md` tell JARVIS to print the command and wait.
+  - New files: `hooks/protect.mjs` and its copy beside the run script, `tests/regression/advisory.test.mjs`. `hooks/hooks.json` now also calls the hook after each tool call.
+  - No claim in `GOVERNANCE.md` changes its label. The new controls are listed there with their tests.
+- `GOVERNANCE.md`: a table of the controls added in the pack since the claims were recorded, each with the test that shows it and how far it goes. They have no label and change no figure there.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.

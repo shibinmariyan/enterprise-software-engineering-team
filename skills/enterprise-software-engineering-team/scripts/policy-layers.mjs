@@ -6,7 +6,8 @@
 //   3. <project>/agent-team.policy.json                                the project's file, shared in the repository
 //   4. ~/.agent-team/policy/<pack>/projects/<project-hash>.json     what this developer approved for this project
 //
-// Any layer may tighten. Loosening is limited to the settings named in ADJUSTABLE and to adding write paths.
+// Any layer may tighten. Loosening is limited to the settings named in ADJUSTABLE, to adding write paths, and to
+// taking a path off a reserved rule the pack marks as adjustable.
 // The organisation's file loosens directly. The project's file only requests a loosening: the request takes effect
 // when the developer approves it with `policy-layers.mjs approve` in a terminal. Everything else is the fixed floor.
 //
@@ -25,7 +26,7 @@ export const CATEGORIES = ['database', 'delete-outside-scope', 'deploy', 'local-
   'privilege-change', 'publish', 'read', 'secret-access', 'spend', 'vcs-local', 'vcs-remote'];
 // The only levels a layer may lower, each with the lowest level it may reach. Every other level can only be raised.
 export const ADJUSTABLE = { 'package-install': 'allowed' };
-const KEYS = ['version', 'note', 'levels', 'writePaths', 'forbiddenPaths', 'secretPaths', 'protectedBranches'];
+const KEYS = ['version', 'note', 'levels', 'writePaths', 'reservedPaths', 'forbiddenPaths', 'secretPaths', 'protectedBranches'];
 const NEVER = ['.git', '.claude', '.claude-plugin', '.agent-team', 'node_modules'];
 const rank = (level) => ORDER.indexOf(level);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -92,6 +93,18 @@ export function readChanges(data, roles) {
       }
     }
   }
+  if (data.reservedPaths !== undefined) {
+    if (!isObject(data.reservedPaths)) problems.push('`reservedPaths` must be an object of role to { add, remove }');
+    else for (const [role, edit] of Object.entries(data.reservedPaths)) {
+      if (!roleOk(role, false)) { problems.push(`reservedPaths: "${role}" is not a role of this pack`); continue; }
+      if (!isObject(edit) || Object.keys(edit).some((k) => k !== 'add' && k !== 'remove')) { problems.push(`reservedPaths.${role} must be { "add": [...], "remove": [...] }`); continue; }
+      for (const key of ['remove', 'add']) {
+        if (edit[key] === undefined) continue;
+        if (!Array.isArray(edit[key])) { problems.push(`reservedPaths.${role}.${key} must be a list`); continue; }
+        for (const glob of edit[key]) changes.push({ kind: key === 'add' ? 'reserve' : 'unreserve', role, glob });
+      }
+    }
+  }
   for (const [key, kind] of [['forbiddenPaths', 'forbid'], ['secretPaths', 'secret'], ['protectedBranches', 'branch']]) {
     if (data[key] === undefined) continue;
     if (!Array.isArray(data[key])) { problems.push(`\`${key}\` must be a list`); continue; }
@@ -101,17 +114,18 @@ export function readChanges(data, roles) {
 }
 
 /** The name a loosening request is approved under. */
-export const requestId = (c) => (c.kind === 'level' ? `level ${c.role} ${c.cat} ${c.level}` : `write-path ${c.role} ${c.glob}`);
+export const requestId = (c) => (c.kind === 'level' ? `level ${c.role} ${c.cat} ${c.level}` : c.kind === 'unreserve' ? `unreserve ${c.role} ${c.glob}` : `write-path ${c.role} ${c.glob}`);
 
 /**
  * Applies the layers to a view of the pack's policy. Pure: no file access.
- * view: { roles: { <role>: { levels, writePaths } }, forbiddenPaths, secretPaths, protectedPaths, protectedBranches }
+ * view: { roles: { <role>: { levels, writePaths } }, reservedPaths, forbiddenPaths, secretPaths, protectedPaths, protectedBranches }
  * layers: [{ name, kind: 'org' | 'project', data }], in the order they apply. approved: the request ids the developer approved.
  * Returns { view, secretGlobs, notes, problems, pending }.
  */
 export function applyLayers(view, layers, approved = []) {
   const out = structuredClone(view);
   out.forbiddenPaths = [...(out.forbiddenPaths || [])];
+  out.reservedPaths = out.reservedPaths || [];
   const secretGlobs = [], notes = [], problems = [], pending = [];
   const roles = Object.keys(view.roles);
   const loosen = (layer, change, text, apply) => {
@@ -151,6 +165,21 @@ export function applyLayers(view, layers, approved = []) {
         if (why.length) { bad(`writePaths.${c.role}.add: "${c.glob}" ${why[0]}`); continue; }
         if (out.roles[c.role].writePaths.includes(c.glob)) continue;
         loosen(layer, c, `${c.role} may write ${c.glob}`, () => { out.roles[c.role].writePaths = [...out.roles[c.role].writePaths, c.glob]; });
+      } else if (c.kind === 'reserve') {
+        // A reserved path a layer adds only narrows: it is checked beside the pack's own rules, never in place of them.
+        if (!(view.roles[c.role].writePaths || []).length) { bad(`reservedPaths.${c.role}.add: ${c.role} is read-only in this pack, so nothing can be reserved for it`); continue; }
+        const why = globProblems(c.glob, false, view);
+        if (why.length) { bad(`reservedPaths.${c.role}.add: "${c.glob}" ${why[0]}`); continue; }
+        let rule = out.reservedPaths.find((x) => x.added && x.globs.length === 1 && x.globs[0] === c.glob);
+        if (!rule) { rule = { globs: [c.glob], roles: [], what: 'a path this project\'s policy keeps for named roles', added: true }; out.reservedPaths.push(rule); }
+        if (!rule.roles.includes(c.role)) { rule.roles.push(c.role); notes.push(`tightened by ${layer.name}: ${c.glob} is written only by ${rule.roles.join(', ')}`); }
+      } else if (c.kind === 'unreserve') {
+        const base = (view.reservedPaths || []).filter((x) => x.roles.includes(c.role) && x.globs.includes(c.glob));
+        if (!base.length) { bad(`reservedPaths.${c.role}.remove: "${c.glob}" is not a path the pack reserves for ${c.role}`); continue; }
+        if (base.some((x) => !x.adjustable)) { bad(`reservedPaths.${c.role}.remove: "${c.glob}" is ${base.find((x) => !x.adjustable).what}, which stays reserved. Only these can be taken off: ${(view.reservedPaths || []).filter((x) => x.adjustable).flatMap((x) => x.globs).join(', ')}`); continue; }
+        const rules = out.reservedPaths.filter((x) => !x.added && x.adjustable && x.roles.includes(c.role) && x.globs.includes(c.glob));
+        if (!rules.length) continue; // an earlier layer already took it off
+        loosen(layer, c, `${c.glob} is no longer kept for ${c.role}: any role that writes code may write it`, () => { for (const x of rules) x.globs = x.globs.filter((g) => g !== c.glob); });
       } else if (c.kind === 'forbid' || c.kind === 'secret') {
         const why = globProblems(c.value, false, view);
         if (why.length) { bad(`${c.kind === 'forbid' ? 'forbiddenPaths' : 'secretPaths'}: "${c.value}" ${why[0]}`); continue; }
@@ -209,7 +238,7 @@ export function effective(view, pack, projectDir, home = os.homedir()) {
 export function viewOfPolicy(policy) {
   return {
     roles: Object.fromEntries(Object.entries(policy.callers).map(([k, v]) => [k, { levels: { ...v.levels }, writePaths: Array.isArray(v.writePaths) ? [...v.writePaths] : v.writePaths }])),
-    forbiddenPaths: [...(policy.forbiddenPaths || [])], secretPaths: policy.secretPaths || [], protectedPaths: policy.protectedPaths || [],
+    reservedPaths: structuredClone(policy.reservedPaths || []), forbiddenPaths: [...(policy.forbiddenPaths || [])], secretPaths: policy.secretPaths || [], protectedPaths: policy.protectedPaths || [],
     protectedBranches: policy.commit ? [...(policy.commit.protectedBranches || [])] : null,
   };
 }
@@ -220,7 +249,7 @@ export function mergedPolicy(policy, eff) {
   const fileRe = eff.secretGlobs.map((g) => `^ ${globSource(g)}(/.*)?$`);
   const shellRe = eff.secretGlobs.map((g) => ({ category: 'secret-access', pattern: `(^|[\\s/=:])${globSource(g, '\\S*', '[^\\s/]')}(/\\S*)?(\\s|$)` }));
   return {
-    ...policy, callers, forbiddenPaths: eff.view.forbiddenPaths,
+    ...policy, callers, forbiddenPaths: eff.view.forbiddenPaths, reservedPaths: eff.view.reservedPaths,
     secretPaths: [...policy.secretPaths, ...fileRe], patterns: [...policy.patterns, ...shellRe],
     // The project's policy file is the user's: no member of the team changes it with a file tool.
     protectedPaths: [...policy.protectedPaths, `^${PROJECT_FILE.replace(/\./g, '\\.')}$`],
@@ -251,7 +280,7 @@ export function report(eff, pack) {
     lines.push('', `Requested by the project file and NOT in effect until you approve (${eff.pending.length}):`, ...eff.pending.map((p) => `  - ${p.text}`));
     lines.push('  To approve, run in a terminal, in the project folder: node <this file> approve');
   }
-  lines.push('', `Fixed floor: a level can only be raised, except ${Object.entries(ADJUSTABLE).map(([k, v]) => `${k} (down to ${v})`).join(', ')}. A write path can be added for a role that already writes, never into ${NEVER.join(', ')}, a secret path or a protected path.`);
+  lines.push('', `Fixed floor: a level can only be raised, except ${Object.entries(ADJUSTABLE).map(([k, v]) => `${k} (down to ${v})`).join(', ')}. A write path can be added for a role that already writes, never into ${NEVER.join(', ')}, a secret path or a protected path. A reserved path can be added for a role that writes; one can be taken off only where the pack marks the rule as adjustable (container and deployment files).`);
   if (eff.hash) lines.push(`Layer hash: ${eff.hash}`);
   return lines.join('\n');
 }

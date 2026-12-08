@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { hasSecret } from './secrets.mjs';
 import { effective, viewOfPolicy, packPolicy, report } from './policy-layers.mjs';
 import * as tickets from './tickets.mjs';
+import { verify, baseline, mark, clear as clearRecord, stateDir, readActive, setActive, clearActive } from './protect.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
@@ -23,6 +24,7 @@ const layers = layerBase ? effective(viewOfPolicy(layerBase), cfg.pack, project)
 if (layers && !layers.problems.length) {
   for (const [role, r] of Object.entries(cfg.roles)) if (Array.isArray(layers.view.roles[role]?.writePaths)) r.writePaths = layers.view.roles[role].writePaths;
   cfg.forbiddenPaths = layers.view.forbiddenPaths;
+  cfg.reservedPaths = layers.view.reservedPaths;
 }
 const activeFile = path.join(runsDir, 'ACTIVE');
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
@@ -74,18 +76,69 @@ function snapshot() {
   return out;
 }
 
+/** The run noted as active outside the project when `ACTIVE` is gone or names another run, or null. */
+function activeMismatch() {
+  const noted = readActive(project, cfg.pack);
+  let id = null;
+  try { id = fs.readFileSync(activeFile, 'utf8').trim() || null; } catch { /* gone */ }
+  return noted && noted.run !== id ? { noted: noted.run, id } : null;
+}
+function refuseMismatch() {
+  const m = activeMismatch();
+  if (!m) return;
+  mark(project, cfg.pack, m.noted, [path.relative(project, activeFile).split(path.sep).join('/')], 'run script');
+  fail(`Run ${m.noted} is noted as active, and the ACTIVE file ${m.id ? `now names ${m.id}` : 'is gone'}. Only this script changes that file, so the run is marked as tampered and nothing was done. Stop and tell the user. The user runs \`clear-tamper\` in a terminal of their own.`);
+}
 function current() {
+  refuseMismatch();
   let id;
   try { id = fs.readFileSync(activeFile, 'utf8').trim(); } catch { fail('No run is active. Start one with: start'); }
   if (!/^[A-Za-z0-9-]+$/.test(id) || !fs.existsSync(path.join(runsDir, id, 'run.json'))) fail('The ACTIVE file does not point at a run. Remove it with: reset');
   const dir = path.join(runsDir, id);
+  guard(id);
   return { id, dir, state: readJson(path.join(dir, 'run.json')) };
 }
+
+// The files a role must not change are compared with their record before this command does anything (protect.mjs), and the
+// record is brought up to date when the command ends. A difference found here was made outside the pack's scripts.
+// Detected, not prevented. Inside the host's sandbox this script cannot write the record, and the pack's hook does.
+const watch = { run: null, found: null };
+function guard(id) {
+  if (watch.run) return;
+  watch.run = id;
+  const v = verify(project, cfg.pack, id, { self: true });
+  if (v.state === 'tampered') { watch.found = v.files; mark(project, cfg.pack, id, v.files, 'run script'); }
+  if (v.state === 'none') watch.found = [];
+}
+process.on('exit', () => { if (watch.run && !watch.found) baseline(project, cfg.pack, watch.run); });
+const hooksPathNow = () => git('config', '--get', 'core.hooksPath').out.trim() || null;
+/** Refuses to go on when the run is marked as tampered. Only the user clears the mark. */
+function untampered(what) {
+  if (!watch.found) return;
+  const script = path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/');
+  if (!watch.found.length) fail(`${what} refused: the record of this run's protected files is missing, so a change to them could not be told. If the run was started with the pack's hook off, start it again. Otherwise only the user decides, in a terminal: node ${script} clear-tamper`);
+  const hp = watch.found.includes('.git/config') ? `\ngit's core.hooksPath is now ${JSON.stringify(hooksPathNow())}.` : '';
+  fail(`${what} refused: the run is marked as tampered. These files are changed only by the pack's scripts or by you, and they were changed another way:\n- ${watch.found.slice(0, 30).join('\n- ')}${hp}\nNothing more runs until the user has looked at them. Only the user clears the mark, in a terminal: node ${script} clear-tamper`);
+}
 const save = (run) => writeJson(path.join(run.dir, 'run.json'), run.state);
+// What the user alone decides (an approval, a stage left out) is kept outside the project, beside the record of the run's
+// files, and is read only from there. A file of that kind inside the run folder counts for nothing. The session's shell
+// cannot write there when the host's sandbox is on; without the sandbox a role that runs code still can. Detected, not prevented.
+const decided = (run, name) => path.join(stateDir(project, cfg.pack, run.id), name);
+const readDecided = (run, name) => { try { return JSON.parse(fs.readFileSync(decided(run, name), 'utf8')); } catch { return null; } };
+function writeDecided(run, name, value) {
+  try { writeJson(decided(run, name), value); } catch (e) { fail(`Nothing was recorded: ${decided(run, name)} could not be written (${e.code || e.message}). Run this in a terminal of your own, outside the sandbox.`); }
+}
+/** Refuses a command that is the user's alone when it is run from inside an agent session. The host sets CLAUDECODE in every shell it starts. */
+function userOnly(what) {
+  if (process.env.CLAUDECODE) fail(`\`${what}\` is the user's alone. It was run from inside an agent session, so nothing was recorded. Run it yourself, in a terminal that the agent did not start.`);
+}
+/** The user's word that this run may go on without the sandbox, as text for `status` and `accept`, or ''. */
+const withoutSandbox = (run) => { const o = readDecided(run, 'unsandboxed.json'); return o ? `; allowed without the sandbox by ${o.by} at ${o.time}` : ''; };
 const stageOf = (id) => cfg.stages.find((s) => s.id === id) || fail(`Unknown stage "${id ?? ''}". Stages: ${cfg.stages.map((s) => s.id).join(', ')}`, 64);
 
 /** Why a stage was left out of this run, or undefined. */
-const skipOf = (run, id) => own(run.state.skipped || {}, id);
+const skipOf = (run, id) => own(readDecided(run, 'skips.json') || {}, id);
 /** Files changed by the stages that are done, matched against a stage's trigger patterns. */
 function triggeredBy(run, stage) {
   if (!(stage.triggers || []).length) return [];
@@ -101,6 +154,21 @@ function triggeredBy(run, stage) {
 const leftOut = (run, stage) => skipOf(run, stage.id) !== undefined && !run.state.stages[stage.id] && triggeredBy(run, stage).length === 0;
 const requiredAgain = (run, stage) => (skipOf(run, stage.id) !== undefined && !run.state.stages[stage.id] ? triggeredBy(run, stage) : []);
 const pathsOf = (stages) => stages.flatMap((s) => (own(cfg.roles, s.role)?.writePaths || []).map(glob));
+// Some paths belong to named roles, wherever a role's write paths reach: pipeline and container files, each role's own documents,
+// and folders no role writes. A path that matches any rule is written only by a role that a matching rule names.
+// The hook refuses the write; this finds what the hook could not read. Gives null when no rule matches, or { roles, what }.
+const RESERVED = (cfg.reservedPaths || []).map((x) => ({ ...x, res: x.globs.map(glob) }));
+// The rules a policy layer adds are checked on their own, beside the pack's: a layer can keep a path for a role, and cannot open one the pack keeps.
+const reservedFor = (role, f) => {
+  const hit = RESERVED.filter((x) => x.res.some((re) => re.test(f)));
+  const closed = [hit.filter((x) => !x.added), hit.filter((x) => x.added)].find((set) => set.length && !set.some((x) => x.roles.includes(role)));
+  return closed ? { roles: [...new Set(closed.flatMap((x) => x.roles))], what: closed[0].what } : null;
+};
+const keeps = (role, f) => !reservedFor(role, f);
+const keepers = (role, f) => { const k = reservedFor(role, f); return `${k.what}, which ${k.roles.length ? `only ${k.roles.join(', ')} writes` : 'no role writes'}`; };
+/** The roles that write project files: those whose write paths are not all under docs/. An entry of the plan's file list may name one of them. */
+const CODE_ROLES = Object.entries(cfg.roles).filter(([, r]) => (r.writePaths || []).some((g) => !g.startsWith('docs/'))).map(([k]) => k);
+const inPaths = (role, f) => (own(cfg.roles, role)?.writePaths || []).some((g) => glob(g).test(f));
 /** Pairs of stages whose work overlapped in time, from the receipts. */
 function overlaps(run) {
   const out = new Set();
@@ -136,9 +204,9 @@ function approved(run, gateId) {
 function gateProblems(run, gateId, withWork = true) {
   const gate = own(cfg.gates, gateId);
   if (!gate) return [`unknown gate "${gateId}"`];
-  const file = path.join(run.dir, 'approvals', `${gateId}.json`);
-  if (!fs.existsSync(file)) return [`gate ${gateId}: no approval recorded`];
-  const rec = readJson(file), now = approved(run, gateId);
+  const rec = readDecided(run, `approvals/${gateId}.json`);
+  if (!rec) return [`gate ${gateId}: no approval recorded`];
+  const now = approved(run, gateId);
   if (!Array.isArray(rec.approvals)) return [`gate ${gateId}: the approval file is damaged`];
   const valid = rec.approvals.filter((a) => a && a.sha === now.file && (!withWork || a.work === now.work));
   const names = new Set(valid.map((a) => a.by));
@@ -362,15 +430,38 @@ function track(run, to, extra = {}) {
 
 // The file list the user approved with the ticket's plan. A file that is on it, or that the user allowed since, or that
 // needs no entry (a document), gives null. Otherwise the reason, in words for the role.
-function offList(run, f) {
+function offList(run, f, role) {
   const list = run.state.approvedFiles;
   if (!list || tickets.outsideList(f)) return null;
   if ((list.allowed || []).includes(f)) return null;
   const hit = list.files.filter((x) => glob(x.glob).test(f));
   if (!hit.length) return `is not in the plan ${list.from}, the file list the user approved`;
-  if (hit.every((x) => x.mark === 'read-only')) return `is marked read-only in the plan ${list.from}`;
+  const open = hit.filter((x) => x.mark !== 'read-only');
+  if (!open.length) return `is marked read-only in the plan ${list.from}`;
+  if (role && !open.some((x) => !(x.roles || []).length || x.roles.includes(role))) return `is given to ${[...new Set(open.flatMap((x) => x.roles))].join(', ')} in the plan ${list.from}, not to ${role}`;
   return null;
 }
+/** The folder of another git repository that holds a file, or null: a second clone or a submodule inside the project. The run commits one repository. */
+function otherRepo(f) {
+  const parts = f.split('/');
+  for (let i = 1; i < parts.length; i++) { const dir = parts.slice(0, i).join('/'); if (fs.existsSync(path.join(project, dir, '.git'))) return dir; }
+  return null;
+}
+/**
+ * Of these changed files, the ones git leaves out of the repository by its ignore rules: nested build output, a tool's cache.
+ * No commit takes them, so they are not part of the change. A file that policy forbids or keeps for a role is always counted,
+ * and so is a file git already tracks.
+ */
+function gitIgnored(files) {
+  const banned = cfg.forbiddenPaths.map(glob);
+  const ask = files.filter((f) => !banned.some((re) => re.test(f)) && !RESERVED.some((x) => x.res.some((re) => re.test(f))) && !otherRepo(f));
+  if (!ask.length || !fs.existsSync(path.join(project, '.git'))) return new Set();
+  const r = spawnSync('git', ['check-ignore', '-z', '--stdin'], { cwd: project, input: `${ask.join('\0')}\0`, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return new Set(r.status === 0 ? `${r.stdout || ''}`.split('\0').filter(Boolean) : []);
+}
+const counted = (files) => { const skip = gitIgnored(files); return files.filter((f) => !skip.has(f)); };
+/** Whether a role may be the one that changed a file: its write paths and the reserved paths allow it, and the file list does not give it to another role. */
+const mayOwn = (run, role, f) => inPaths(role, f) && keeps(role, f) && !/^is given to /.test(offList(run, f, role) || '');
 const listedWord = (run, f) => (!run.state.approvedFiles ? 'no list' : f.startsWith('docs/') ? 'a document' : (run.state.approvedFiles.allowed || []).includes(f) ? 'allowed by the user' : offList(run, f) ? 'no' : 'yes');
 
 function stateLine(run) {
@@ -389,6 +480,10 @@ function stageText(stage) {
 }
 function beginStage(stageId) {
   const run = current(), stage = stageOf(stageId);
+  untampered('begin');
+  // A stage does not begin outside the host's sandbox unless the user allowed that for this run. Nothing is recorded on refusal.
+  const sandbox = sandboxCheck(), optOut = readDecided(run, 'unsandboxed.json');
+  if (sandbox.state !== 'sandboxed' && !run.state.solo && !optOut) fail(`Stage ${stage.id} was not started: the host's sandbox was not found (${sandbox.why}). Without it a role that runs code can change the run's records and the git files, and only the hook and this script stand in the way. Turn the sandbox on and begin again. To run this one run without it, the user runs this in a terminal that the agent did not start:\n  node ${path.relative(project, process.argv[1]).split(path.sep).join('/')} allow-unsandboxed --by <name>\nDo not run it for them.`);
   const instructions = stageText(stage); // refuses before anything is recorded
   for (const dep of stage.after || []) {
     const d = stageOf(dep), ds = run.state.stages[dep];
@@ -405,12 +500,13 @@ function beginStage(stageId) {
   // Only for a stage after the gate: a stage before it may be the design itself, done again, and the gate is then approved again.
   const gateAt = cfg.stages.findIndex((s) => s.gateAfter), comesAfterGate = gateAt >= 0 && cfg.stages.findIndex((s) => s.id === stage.id) > gateAt;
   if (run.state.approvedFiles && run.state.ticket && comesAfterGate) {
-    const a = tickets.planFiles(project, run.state.ticket, sha), was = run.state.approvedFiles;
+    const a = tickets.planFiles(project, run.state.ticket, sha, CODE_ROLES), was = run.state.approvedFiles;
     if (!a || a.sha !== was.sha) fail(`Stage ${stage.id} was not started: the plan ${was.from} ${a ? 'was changed' : 'is gone'} after ${was.by} approved it. Show the user \`git diff -- ${was.from}\`. The file list is approved again with the gate: approve ${Object.keys(cfg.gates)[0]} --by <name>.`);
   }
   const st = run.state.stages[stage.id] || { status: 'new', retries: 0, fixCycles: 0 };
   if (st.status === 'running') fail(`Stage ${stage.id} is already running. End it first.`);
-  // Only stages of one group work at the same time: their write paths do not overlap, so each changed file has one owner.
+  // Only stages of one group work at the same time. Each changed file has one owner: by the roles' write paths where those tell
+  // them apart, and otherwise by the handoff that lists the file (see endStage).
   const running = cfg.stages.filter((s) => s.id !== stage.id && run.state.stages[s.id]?.status === 'running');
   const clash = running.filter((s) => !stage.group || s.group !== stage.group);
   if (clash.length) fail(`Stage ${clash.map((s) => s.id).join(', ')} is still running, and ${stage.id} is not in the same group. End it first.`);
@@ -438,12 +534,12 @@ function beginStage(stageId) {
   if (fs.existsSync(lastFile)) {
     const last = readJson(lastFile);
     const theirs = pathsOf(running);
-    st.changedBefore = [...new Set([...Object.keys(last), ...Object.keys(now)])].filter((f) => last[f] !== now[f] && !theirs.some((re) => re.test(f))).sort();
+    st.changedBefore = counted([...new Set([...Object.keys(last), ...Object.keys(now)])].filter((f) => last[f] !== now[f] && !theirs.some((re) => re.test(f))).sort());
     if (st.changedBefore.length) console.log(`Note: ${st.changedBefore.length} file(s) changed between stages, outside any role's stage: ${st.changedBefore.slice(0, 20).join(', ')}. Tell the user.`);
   }
   writeJson(path.join(run.dir, 'snapshots', `${stage.id}.json`), now);
   st.status = 'running';
-  const sandbox = sandboxCheck(), sb = run.state.sandbox || (run.state.sandbox = { begins: 0, unsandboxedAt: [] });
+  const sb = run.state.sandbox || (run.state.sandbox = { begins: 0, unsandboxedAt: [] });
   sb.begins++;
   if (sandbox.state !== 'sandboxed') sb.unsandboxedAt = [...new Set([...(sb.unsandboxedAt || []), stage.id])];
   st.sandbox = sandbox;
@@ -455,7 +551,7 @@ function beginStage(stageId) {
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
   console.log(`Instructions for stage ${stage.id} (part of the team's skill; follow them):\n${instructions}`);
-  if (sandbox.state !== 'sandboxed') console.log(`Sandbox: not found (${sandbox.why}). The pack's limits on this stage are the hook's and the run script's only.`);
+  if (sandbox.state !== 'sandboxed') console.log(`Sandbox: not found (${sandbox.why}).${optOut ? ` ${optOut.by} allowed this run without it.` : ''} The pack's limits on this stage are the hook's and the run script's only.`);
   if (stale.length) console.log(`Out of date now, to be run again in order: ${stale.join(', ')}`);
   for (const r of stage.reads || []) console.log(fs.existsSync(path.join(run.dir, 'handoffs', `${r}.json`)) ? `Reads:  ${base}/handoffs/${r}.json` : `No handoff ${r}: the stage that writes it was left out of this run. Tell the role so.`);
   if (stage.writes) console.log(cfg.roleHandoffs && !run.state.solo ? `Writes: ${base}/inbox/${stage.id}.json (the role writes this stage inbox file; \`end\` checks it and copies it to handoffs/${stage.writes}.json)` : `Writes: ${base}/handoffs/${stage.writes}.json`);
@@ -464,6 +560,7 @@ function beginStage(stageId) {
 
 function endStage(stageId) {
   const run = current(), stage = stageOf(stageId);
+  untampered('end');
   const st = run.state.stages[stage.id];
   if (st?.status !== 'running') fail(`Stage ${stage.id} is not running.`);
   // The reply is measured, not refused (D64): by now the orchestrator has already read it, so a refusal would only add a role start.
@@ -473,25 +570,50 @@ function endStage(stageId) {
   const before = readJson(path.join(run.dir, 'snapshots', `${stage.id}.json`)), after = snapshot();
   writeJson(path.join(run.dir, 'snapshots', 'last.json'), after);
   const allowed = (own(cfg.roles, stage.role)?.writePaths || []).map(glob);
-  // A file inside the write paths of a stage that ran at the same time belongs to that stage, and is checked when it ends.
-  const mates = (st.ranWith || []).map(stageOf), theirs = pathsOf(mates);
-  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f] && (allowed.some((re) => re.test(f)) || !theirs.some((re) => re.test(f)))).sort();
+  // Stages of one group may have run at the same time. A changed file is this stage's when only this stage's role may write it,
+  // or when no stage of the group may. When this role and another could both have written it, the handoffs decide: the stage that
+  // lists the file under "changed" owns it. A file no handoff lists stops the stage that ends last, so none goes unowned.
+  const mates = (st.ranWith || []).map(stageOf);
+  const differs = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f]).sort();
+  const measured = counted(differs), leftToGit = differs.length - measured.length;
+  const hasChanged = stage.writes && (own(cfg.handoffs, stage.writes) || []).some((f) => f.name === 'changed' && f.type === 'string-list');
+  let claimed = null;
+  if (mates.length && hasChanged) {
+    const src = path.join(run.dir, cfg.roleHandoffs && !run.state.solo ? 'inbox' : 'handoffs', `${cfg.roleHandoffs && !run.state.solo ? stage.id : stage.writes}.json`);
+    try { const c = readJson(src).changed; if (Array.isArray(c)) claimed = new Set(c.map((x) => String(x).trim().replace(/^\.\//, ''))); } catch { /* reported by the handoff check */ }
+  }
+  const doubled = [];
+  const changed = measured.filter((f) => {
+    const me = mayOwn(run, stage.role, f), them = mates.filter((m) => mayOwn(run, m.role, f));
+    if (!them.length) return true;
+    if (!me) return false;
+    if (!claimed) return true;
+    const ended = them.filter((m) => run.state.stages[m.id]?.status === 'done' && fs.existsSync(path.join(run.dir, 'receipts', `${m.id}.json`)) && readJson(path.join(run.dir, 'receipts', `${m.id}.json`)).changed.includes(f));
+    if (claimed.has(f)) { if (ended.length) doubled.push(`${f} (also listed by ${ended.map((m) => m.id).join(', ')})`); return true; }
+    if (ended.length) return false;
+    // Not listed here, and a stage that could have written it is still working: it is that stage's to list, if it changed after that stage began.
+    const open = them.filter((m) => run.state.stages[m.id]?.status === 'running').filter((m) => { try { return readJson(path.join(run.dir, 'snapshots', `${m.id}.json`))[f] !== after[f]; } catch { return false; } });
+    return !open.length;
+  });
   const outside = changed.filter((f) => !allowed.some((re) => re.test(f)));
   // D68: when a tool, not the role, wrote the file (a cache, a report, a build), the way out is the pack's ignored-paths list, and only the user changes it.
   const folder = (f) => (f.includes('/') ? `the folder \`${f.slice(0, f.lastIndexOf('/'))}/\`` : 'that file');
-  const problems = outside.map((f) => `changed outside the role's write paths${mates.length ? ` and those of ${mates.map((m) => m.id).join(', ')}, which ran at the same time` : ''}: ${f}. If a tool writes ${folder(f)} (a cache, a report, build output), the fix is the pack's ignored-paths list, which only the user changes; no role and not the orchestrator adds to it`);
+  const problems = outside.map((f) => `changed outside the role's write paths${mates.length ? ` and those of ${mates.map((m) => m.id).join(', ')}, which ran at the same time` : ''}: ${f}. If a tool writes ${folder(f)} (a cache, a report, build output), the fix is the project's .gitignore file or the pack's ignored-paths list, which only the user changes; no role and not the orchestrator adds to either`);
+  problems.push(...changed.filter((f) => otherRepo(f)).map((f) => `changed a file inside another git repository (${otherRepo(f)}/): ${f}. This run works in the one repository it was started in and commits nothing there. Put the file back, stop and tell the user`));
+  problems.push(...changed.filter((f) => !outside.includes(f) && !keeps(stage.role, f)).map((f) => `changed ${keepers(stage.role, f)}: ${f}. Put the file back, and report what needs to change in it`));
+  problems.push(...doubled.map((x) => `two stages that ran at the same time both list one file under "changed": ${x}. Two roles do not change one file in parallel; stop and tell the user`));
   const banned = cfg.forbiddenPaths.map(glob);
   problems.push(...changed.filter((f) => banned.some((re) => re.test(f))).map((f) => `changed a path that policy forbids: ${f}`));
   // After the user approved the plan, a changed file must be on its list. The hook refuses such a write when it can read it; this finds the rest.
-  problems.push(...changed.filter((f) => !outside.includes(f)).flatMap((f) => { const why = offList(run, f); return why ? [`changed a file that ${why}: ${f}. Put the file back, or stop and tell the user: only the user adds a file, in a terminal, with \`files allow ${f}\``] : []; }));
+  problems.push(...changed.filter((f) => !outside.includes(f)).flatMap((f) => { const why = offList(run, f, stage.role); return why ? [`changed a file that ${why}: ${f}. Put the file back, or stop and tell the user: only the user adds a file, in a terminal, with \`files allow ${f}\``] : []; }));
   if (stage.writes) problems.push(...(cfg.roleHandoffs && !run.state.solo ? captureInbox(run, stage) : handoffProblems(run, stage.writes)));
   // D68: a handoff that has a `changed` field must list exactly the files the script measured for this stage. Nothing is taken on the role's word.
-  if (stage.writes && (own(cfg.handoffs, stage.writes) || []).some((f) => f.name === 'changed' && f.type === 'string-list')) {
+  if (hasChanged) {
     let listed = null;
     try { listed = readJson(path.join(run.dir, 'handoffs', `${stage.writes}.json`)).changed; } catch { /* reported by the handoff check */ }
     if (Array.isArray(listed)) {
       const said = new Set(listed.map((x) => String(x).trim().replace(/^\.\//, '')));
-      problems.push(...changed.filter((f) => !said.has(f)).map((f) => `the stage changed a file its handoff does not list under "changed": ${f}. If the role did not mean to change it (a formatter, a generator), put the file back; otherwise list it`));
+      problems.push(...changed.filter((f) => !said.has(f)).map((f) => `the stage changed a file its handoff does not list under "changed": ${f}. If the role did not mean to change it (a formatter, a generator), put the file back; otherwise list it${mates.length ? `. Stage ${mates.map((m) => m.id).join(', ')} ran at the same time and does not list it either` : ''}`));
       problems.push(...[...said].filter((f) => !changed.includes(f)).map((f) => `the handoff lists under "changed" a file this stage did not change: ${f}. List each path exactly, from the project root, and nothing else`));
     }
   }
@@ -513,11 +635,11 @@ function endStage(stageId) {
   const waits = stage.gateAfter && gateProblems(run, stage.gateAfter).length > 0;
   track(run, verdict === 'fail' ? (stage.id === 'qa' ? 'QA_FAILED' : 'REVIEW_CHANGES') : waits ? `${stage.gateAfter.toUpperCase()}_REVIEW` : undefined,
     { stage: stage.id, why: `stage ${stage.id} ended${stage.verdict ? `, verdict ${verdict}` : ''}`, ...(waits && verdict !== 'fail' ? { with: 'user' } : {}) });
-  console.log(`Stage ${stage.id} passed its checks. ${changed.length} file(s) changed.`);
+  console.log(`Stage ${stage.id} passed its checks. ${changed.length} file(s) changed.${leftToGit ? ` ${leftToGit} more changed that git ignores (build output, a cache); they are not part of the change.` : ''}`);
   if (said) console.log(said.unchecked ? `Reply length not checked: ${said.unchecked}.` : `Reply: ${said.chars} of ${cfg.replyLimit} characters${said.over ? ', over the limit. Recorded, not refused' : ''}.`);
   if (stage.verdict) console.log(verdict === 'pass' ? 'Verdict: pass.' : 'Verdict: fail. The stages after this one wait, and the run cannot be accepted, until it passes. Show the user the findings, begin again the stage of the role that did the work, then begin this stage again.');
   for (const s of cfg.stages) { const need = requiredAgain(run, s); if (need.length) console.log(`Stage ${s.id} was left out, but it is required now: ${need.slice(0, 20).join(', ')} changed.`); }
-  if (stage.gateAfter) console.log(`Next: gate ${stage.gateAfter}. Show the user: ${cfg.gates[stage.gateAfter].shows}`);
+  if (stage.gateAfter) console.log(`Next: gate ${stage.gateAfter}. Show the user: ${cfg.gates[stage.gateAfter].shows}\nThen print this command for the user to run in a terminal of their own, and wait. Do not run it yourself:\n  node ${path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/')} approve ${stage.gateAfter} --by <their name>`);
 }
 
 const commands = {
@@ -533,14 +655,33 @@ const commands = {
     }
     const mode = solo ? '--solo' : undefined;
     // A pack that commits works only in a repository the user made (D59). The script never creates one.
-    if (cfg.commits && !fs.existsSync(path.join(project, '.git'))) fail('This folder is not a git repository, and this pack commits its work. Stop and tell the user; do not create a repository.');
+    if (cfg.commits && !fs.existsSync(path.join(project, '.git'))) {
+      // The team works in one repository, from its top folder. A folder above several repositories, or one below the top, is named as such.
+      const top = git('rev-parse', '--show-toplevel');
+      if (top.ok && top.out.trim()) fail(`This folder is not the top of a git repository: it is inside ${top.out.trim()}. The team works from the top folder of one repository. Stop and tell the user: they open that folder and start the run there.`);
+      const repos = [];
+      const look = (dir, rel, depth) => {
+        let list = []; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const e of list) {
+          if (!e.isDirectory() || SKIP_DIRS.has(e.name) || e.name.startsWith('.')) continue;
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (fs.existsSync(path.join(dir, e.name, '.git'))) repos.push(r); else if (depth < 2) look(path.join(dir, e.name), r, depth + 1);
+        }
+      };
+      look(project, '', 1);
+      if (repos.length) fail(`This folder is not a git repository. It holds ${repos.length === 1 ? 'one' : repos.length}: ${repos.sort().slice(0, 20).join(', ')}${repos.length > 20 ? ', and more' : ''}. The team works in one repository at a time, and commits there. Stop and tell the user: they open one of these folders and start the run there. Do not create a repository here.`);
+      fail('This folder is not a git repository, and this pack commits its work. Stop and tell the user; do not create a repository.');
+    }
+    refuseMismatch();
     if (fs.existsSync(activeFile)) fail(`A run is already active (${fs.readFileSync(activeFile, 'utf8').trim()}). Finish it with accept, or stop it with abort.`);
     const id = `${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}-${crypto.randomBytes(3).toString('hex')}`;
     const dir = path.join(runsDir, id);
-    for (const d of ['handoffs', ...(cfg.roleHandoffs ? ['inbox'] : []), 'approvals', 'receipts', 'flags', 'snapshots', 'log']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ['handoffs', ...(cfg.roleHandoffs ? ['inbox'] : []), 'receipts', 'flags', 'snapshots', 'log']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     const sandbox = sandboxCheck();
-    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), ...(ticket ? { ticket } : {}), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
+    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), ...(ticket ? { ticket } : {}), stages: {}, hooksPath: hooksPathNow(), sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
+    watch.run = id;
     fs.writeFileSync(activeFile, `${id}\n`);
+    setActive(project, cfg.pack, id); // inside the sandbox this cannot be written here, and the pack's hook writes it
     if (ticket) track({ id, state: { ticket, stages: {} } }, undefined, { why: `run ${id} started` });
     // The run folder is the pack's working record, not part of the project's history. It is left out of git through the
     // repository's own exclude file, which is not committed; the project's .gitignore is not touched.
@@ -572,19 +713,31 @@ const commands = {
     if (rest.length) console.log(stateLine(current()));
   },
   approve(gateId, ...rest) {
+    userOnly('approve');
     const run = current(), gate = own(cfg.gates, gateId) || fail(`Unknown gate "${gateId ?? ''}".`, 64);
+    untampered('approve');
+    // Nothing is approved before the stage that made it has ended with its checks passed.
+    const maker = cfg.stages.find((s) => s.gateAfter === gateId), made = maker && run.state.stages[maker.id]?.status;
+    if (maker && made !== 'done') fail(`Nothing to approve yet: stage ${maker.id} is ${made === 'failed' ? 'failed (its last `end` did not pass its checks)' : made === 'stale' ? 'out of date and must run again' : made === 'running' ? 'still running (no `end` has passed)' : 'not started'}. Nothing was recorded.`);
     const by = (rest[0] === '--by' ? rest.slice(1).join(' ') : '').trim();
     if (!/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by)) fail('Give the approver\'s name: approve <gate> --by <name>', 64);
     const now = approved(run, gateId);
     if (gate.artifact && !now.file) fail(`Nothing to approve: ${gate.artifact} does not exist in the run folder.`);
     // With the gate the user approves the ticket's plan. A file list that cannot be used stops the approval before it is recorded.
-    const partA = run.state.ticket ? tickets.planFiles(project, run.state.ticket, sha) : null;
+    const partA = run.state.ticket ? tickets.planFiles(project, run.state.ticket, sha, CODE_ROLES) : null;
+    // An entry that names a role must be one that role can write: a pipeline file goes to its own role, a document to nobody else.
+    if (partA) for (const x of partA.files) {
+      const sample = x.glob.replace(/\*\*/g, 'x').replace(/[*?]/g, 'x');
+      for (const r of x.roles) {
+        if (!keeps(r, sample)) partA.problems.push(`\`${x.glob}\` is given to ${r}, but it is ${keepers(r, sample)}`);
+        else if (!inPaths(r, sample)) partA.problems.push(`\`${x.glob}\` is given to ${r}, whose write paths do not reach it`);
+      }
+    }
     if (partA && partA.problems.length) fail(`Nothing was recorded. The plan ${partA.file} has a file list that cannot be approved:\n- ${partA.problems.join('\n- ')}\nStop and tell the user. VISION corrects the plan in the design stage.`);
-    const file = path.join(run.dir, 'approvals', `${gateId}.json`);
-    const rec = fs.existsSync(file) ? readJson(file) : { gate: gateId, approvals: [] };
+    const rec = readDecided(run, `approvals/${gateId}.json`) || { gate: gateId, approvals: [] };
     if (!Array.isArray(rec.approvals)) fail(`The approval file for ${gateId} is damaged.`);
     rec.approvals.push({ by, sha: now.file, work: now.work, time: new Date().toISOString() });
-    writeJson(file, rec);
+    writeDecided(run, `approvals/${gateId}.json`, rec);
     const left = gateProblems(run, gateId);
     // With the gate, the user approves the ticket's plan: its file list becomes what a role may write from here on.
     if (!left.length && run.state.ticket) {
@@ -599,9 +752,9 @@ const commands = {
           if (same.length) shared.push(`${o.id} (${o.status}): ${same.slice(0, 10).join(', ')}`);
         }
         tickets.record(project, run.state.ticket, { by: 'run script', set: { files: mine }, why: `file list of ${mine.length} entr${mine.length === 1 ? 'y' : 'ies'} approved with gate ${gateId}` });
-        if (shared.length) console.log(`Warning: another open ticket on this machine lists the same file(s). Tell the user before any work starts; two tickets that change one file conflict when they merge.\n${shared.map((x) => `  ${x}`).join('\n')}`); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from ${a.file}. From here a role's write to a file that is not on it is refused, documents under docs/ apart.`);
+        if (shared.length) console.log(`Warning: another open ticket on this machine lists the same file(s). Tell the user before any work starts; two tickets that change one file conflict when they merge.\n${shared.map((x) => `  ${x}`).join('\n')}`); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from ${a.file}. From here a role's write to a file that is not on it, or that the list gives to another role, is refused, documents under docs/ apart.`);
       }
-      else { delete run.state.approvedFiles; save(run); console.log(a ? `${a.file} lists no file in the form the script reads ("- new: \`path\`" under "## Files to change"), so no file list is in force: each role keeps its folders.` : 'This ticket has no plan.md, so no file list is in force: each role keeps its folders.'); }
+      else { delete run.state.approvedFiles; save(run); console.log(a ? `${a.file} lists no file in the form the script reads ("- new: \`path\`" under "## Files to change"), so no file list is in force: a role that writes code may write any project file that is not reserved, secret or protected, and each changed file must be listed in its stage's handoff.` : `This ticket has no plan.md, so no file list is in force: a role that writes code may write any project file that is not reserved, secret or protected, and each changed file must be listed in its stage's handoff.`); }
     }
     if (!left.length) track(run, `${gateId.toUpperCase()}_APPROVED`, { by, why: `gate ${gateId} approved` });
     console.log(left.length ? `Recorded. Still needed: ${left.join('; ')}` : `Gate ${gateId} is approved.`);
@@ -613,6 +766,7 @@ const commands = {
   },
   skip(...args) {
     // One call may leave out several stages, when one agreement and one reason cover them all. Nothing is recorded unless every one may be left out.
+    userOnly('skip');
     const run = current(), cut = args.indexOf('--by'), rest = cut >= 0 ? args.slice(cut) : [], at = rest.indexOf('--why');
     const by = (at > 1 ? rest.slice(1, at) : at < 0 ? rest.slice(1) : []).join(' ').trim(), typed = (at > 0 ? rest.slice(at + 1).join(' ') : '').trim().slice(0, 2000);
     if (cut < 1 || !/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by) || (at >= 0 && typed.length < 3)) fail('Give who agreed: skip <stage> [<stage> ...] --by <name>. The reason is read from notes/skip.md in the run folder, or from --why <reason> in a terminal.', 64);
@@ -622,11 +776,12 @@ const commands = {
       if (run.state.stages[stage.id]) fail(`Stage ${stage.id} has already been started, so it cannot be left out. Nothing was recorded.`);
     }
     const why = at >= 0 ? typed : note(run, 'skip', 'the reason, in a sentence or two,');
+    const skips = readDecided(run, 'skips.json') || {};
     for (const stage of stages) {
-      run.state.skipped = { ...(run.state.skipped || {}), [stage.id]: { by, why, time: new Date().toISOString() } };
+      skips[stage.id] = { by, why, time: new Date().toISOString() };
       console.log(`Stage ${stage.id} is left out of this run (agreed by ${by}).${(stage.triggers || []).length ? ` It is required again if a changed file matches: ${stage.triggers.join(', ')}` : ''}`);
     }
-    save(run);
+    writeDecided(run, 'skips.json', skips);
   },
   flag(stageId, ...words) {
     const run = current(), stage = stageOf(stageId), text = words.length ? words.join(' ').slice(0, 2000) : note(run, `flag-${stage.id}`, 'what needs review');
@@ -639,6 +794,10 @@ const commands = {
     if (rest.length) fail('Usage: commit (no arguments). The message is read from commit-msg.md in the run folder.', 64);
     if (!cfg.commit) fail('This pack does not commit.', 64);
     const run = current(), after = cfg.commit.after, st = run.state.stages[after], rf = path.join(run.dir, 'receipts', `${after}.json`);
+    untampered('commit');
+    // What git would run at this commit must be what it was when the run started. A setting outside the repository counts too.
+    const hp = hooksPathNow();
+    if ('hooksPath' in run.state && hp !== run.state.hooksPath) fail(`No commit: git's core.hooksPath is ${JSON.stringify(hp)} now and was ${JSON.stringify(run.state.hooksPath)} when the run started. Git would run the scripts in that folder at the commit. Only the user decides whether that is right.`);
     const base = path.relative(project, run.dir).split(path.sep).join('/');
     if (!(st?.status === 'done' && st.verdict === 'pass' && fs.existsSync(rf) && readJson(rf).verdict === 'pass')) fail(`No commit: stage ${after} has not passed, or it has no receipt. Finish that stage first.`);
     const broken = auditProblems(run);
@@ -720,9 +879,11 @@ const commands = {
   },
   accept(...rest) {
     const run = current(), problems = [];
+    untampered('accept');
     // D68: only the user allows a file changed outside every stage, from a terminal. The hook refuses this option to the main session.
     const allowNow = rest.flatMap((a, i) => (a === '--allow' && rest[i + 1] ? [rest[i + 1].replace(/^\.\//, '')] : []));
     if (rest.includes('--allow') && !allowNow.length) fail('Name the file: accept --allow <file> [--allow <file> ...]', 64);
+    if (allowNow.length) userOnly('accept --allow');
     if (allowNow.length) { run.state.allowed = [...new Set([...(run.state.allowed || []), ...allowNow])].sort(); save(run); }
     const lastStage = cfg.stages.at(-1).id, between = [];
     const out = [];
@@ -741,7 +902,7 @@ const commands = {
       if (s.gateAfter) problems.push(...gateProblems(run, s.gateAfter, s.id === lastStage));
     }
     const last = path.join(run.dir, 'snapshots', 'last.json');
-    if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(); between.push(...[...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f])); }
+    if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(); between.push(...counted([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]))); }
     const allowed = new Set(run.state.allowed || []), script = path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/');
     // The ticket's record, which the script wrote at the commit, is not "changed outside any stage" while it is exactly as the script left it.
     const recorded = run.state.recorded || {}, asWritten = (f) => Object.hasOwn(recorded, f) && fs.existsSync(path.join(project, f)) && sha(fs.readFileSync(path.join(project, f))) === recorded[f];
@@ -751,26 +912,75 @@ const commands = {
     if (problems.length) fail(`The run cannot be accepted:\n- ${problems.join('\n- ')}`);
     run.state.status = 'accepted'; run.state.finished = new Date().toISOString(); save(run);
     track(run, 'DONE', { with: '', why: `run ${run.id} accepted` });
-    fs.rmSync(activeFile);
+    fs.rmSync(activeFile); clearActive(project, cfg.pack);
     const together = overlaps(run);
     if (cfg.stages.some((s) => s.group)) console.log(together.length ? `Ran at the same time: ${together.join('; ')}` : 'No stages ran at the same time in this run. Do not tell the user that any did.');
     if (out.length) console.log(`Left out of this run: ${out.join('; ')}`);
     if (allowed.size) console.log(`Changed outside any stage and allowed by the user: ${[...allowed].join(', ')}. Name each in your summary.`);
     console.log(run.state.solo
       ? `Run ${run.id} accepted in solo mode: every stage that ran has a receipt, every verdict is pass and every gate is approved. No policy hook or separate role agent was used, so nothing was enforced.`
-      : `Run ${run.id} accepted: every stage that ran has a receipt, every verdict is pass, every gate is approved, and the log is intact.`);
+      : `Run ${run.id} accepted: every stage that ran has a receipt, every verdict is pass, every gate is approved, and the log is intact. Sandbox: ${sandboxOf(run.state)}${withoutSandbox(run)}.`);
+  },
+  'allow-unsandboxed'(...rest) {
+    // The user's alone, in a terminal: this one run may begin stages outside the host's sandbox. Kept outside the project, with the approvals.
+    userOnly('allow-unsandboxed');
+    const run = current();
+    const by = (rest[0] === '--by' ? rest.slice(1).join(' ') : '').trim();
+    if (!/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by)) fail('Give your name: allow-unsandboxed --by <name>', 64);
+    writeDecided(run, 'unsandboxed.json', { by, time: new Date().toISOString() });
+    console.log(`Recorded: ${by} allows run ${run.id} to go on without the host's sandbox. \`status\` and \`accept\` say so. It holds for this run only.`);
+  },
+  'clear-tamper'(...rest) {
+    // The user's alone, in a terminal: the hook refuses it to the main session. It records the files as they are now as the run's own.
+    if (rest.length) fail('Usage: clear-tamper (no arguments)', 64);
+    userOnly('clear-tamper');
+    const m = activeMismatch();
+    if (m) {
+      // The ACTIVE file was removed or pointed elsewhere. It is put back when that run's folder is still there; otherwise the note is dropped.
+      console.log(`The ACTIVE file ${m.id ? `named ${m.id}` : 'was gone'} while run ${m.noted} was noted as active.`);
+      if (!fs.existsSync(path.join(runsDir, m.noted, 'run.json'))) {
+        if (!clearActive(project, cfg.pack)) fail('The note could not be removed. Run this in a terminal, outside the sandbox.');
+        console.log(`The folder of run ${m.noted} no longer exists, so the note that it is active was removed. No run is active now.`);
+        return;
+      }
+      fs.mkdirSync(runsDir, { recursive: true }); fs.writeFileSync(activeFile, `${m.noted}\n`);
+      console.log(`It names ${m.noted} again.`);
+    }
+    const run = current(), files = watch.found;
+    if (!files) { console.log('The run is not marked as tampered. Nothing to clear.'); return; }
+    console.log(files.length ? `Changed outside the pack's scripts:\n- ${files.join('\n- ')}` : 'The record of the protected files was missing.');
+    run.state.tamperCleared = [...(run.state.tamperCleared || []), { files, time: new Date().toISOString() }]; save(run);
+    if (!clearRecord(project, cfg.pack, run.id)) fail('The record could not be written. Run this in a terminal, outside the sandbox.');
+    console.log('Cleared. The files as they are now are taken as the run\'s own. Look at each one first if you have not.');
+  },
+  prune(...rest) {
+    // The records kept outside the project (approvals, stages left out, the record of each run's files) stay until the user
+    // removes them. This lists those of runs that are no longer active, and removes them only with --confirm.
+    if (rest.length > 1 || (rest.length && rest[0] !== '--confirm')) fail('Usage: prune [--confirm]', 64);
+    userOnly('prune');
+    const base = path.dirname(stateDir(project, cfg.pack, 'x'));
+    let active = null;
+    try { active = fs.readFileSync(activeFile, 'utf8').trim(); } catch { /* no run is active */ }
+    let ids = [];
+    try { ids = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && /^[A-Za-z0-9-]+$/.test(e.name) && e.name !== active).map((e) => e.name).sort(); } catch { /* nothing kept */ }
+    if (!ids.length) { console.log(`Nothing to remove under ${base}.`); return; }
+    console.log(`Records of ${ids.length} run(s) that are not active, under ${base}:\n- ${ids.join('\n- ')}`);
+    if (rest[0] !== '--confirm') { console.log('Nothing was removed. To remove them: prune --confirm'); return; }
+    for (const id of ids) fs.rmSync(path.join(base, id), { recursive: true, force: true });
+    console.log('Removed.');
   },
   abort() {
     const run = current();
     run.state.status = 'aborted'; run.state.finished = new Date().toISOString(); save(run);
     track(run, 'ABORTED', { with: '', why: `run ${run.id} stopped` });
-    fs.rmSync(activeFile);
+    fs.rmSync(activeFile); clearActive(project, cfg.pack);
     console.log(`Run ${run.id} stopped. Its folder is kept.`);
   },
   reset() {
     // For an ACTIVE file that no longer points at a usable run. It removes only that marker.
     if (!fs.existsSync(activeFile)) fail('No run is active.');
-    fs.rmSync(activeFile, { recursive: true });
+    refuseMismatch();
+    fs.rmSync(activeFile, { recursive: true }); clearActive(project, cfg.pack);
     console.log('The active-run marker was removed. Run folders are kept.');
   },
   models(orchestrator, ...rest) {
@@ -939,9 +1149,9 @@ const commands = {
     // The file list the user approved with the plan. `files allow` is the user's alone: the hook refuses it to the main session and to every role.
     const run = current(), list = run.state.approvedFiles;
     if (action === undefined) {
-      if (!list) { console.log('No file list is in force in this run: each role keeps its folders.'); return; }
+      if (!list) { console.log('No file list is in force in this run: a role that writes code may write any project file that is not reserved, secret or protected.'); return; }
       console.log(`File list in force, from ${list.from}, approved by ${list.by}:`);
-      for (const x of list.files) console.log(`  ${x.mark}: ${x.glob}`);
+      for (const x of list.files) console.log(`  ${x.mark}: ${x.glob}${(x.roles || []).length ? ` (${x.roles.join(', ')})` : x.mark === 'read-only' ? '' : ' (any role that writes code)'}`);
       if (list.allowed.length) console.log(`Allowed by the user since: ${list.allowed.join(', ')}`);
       const planned = list.files.filter((x) => x.mark !== 'read-only' && !/[*?]/.test(x.glob)).map((x) => x.glob), done = new Set();
       for (const s of cfg.stages) { const rf = path.join(run.dir, 'receipts', `${s.id}.json`); if (fs.existsSync(rf)) (readJson(rf).changed || []).forEach((f) => done.add(f)); }
@@ -950,12 +1160,13 @@ const commands = {
       return;
     }
     if (action !== 'allow' || !paths.length) fail('Usage: files | files allow <file> [<file> ...]', 64);
+    userOnly('files allow');
     if (!list) fail('No file list is in force in this run, so there is nothing to add to.');
     const clean = paths.map((p) => p.replace(/^\.\//, ''));
     for (const p of clean) if (p.startsWith('/') || p.split('/').includes('..') || /[*?\s]/.test(p) || tickets.outsideList(p)) fail(`"${p}" cannot be allowed: name one file inside the project, written out in full. Nothing was recorded.`, 64);
     list.allowed = [...new Set([...list.allowed, ...clean])].sort(); save(run);
     track(run, undefined, { by: 'user', why: `allowed outside the plan: ${clean.join(', ')}` });
-    console.log(`Allowed in this run, outside the plan: ${clean.join(', ')}. The role's folders still apply.`);
+    console.log(`Allowed in this run, outside the plan: ${clean.join(', ')}. Any role that writes code may now write it; the reserved, secret and protected paths still apply.`);
   },
   board(...rest) {
     // Reads every ticket's status log. With no option it writes nothing. `--rebuild` writes the tracker again from those logs.
@@ -977,7 +1188,7 @@ const commands = {
   status() {
     const run = current();
     console.log(`Run ${run.id}: ${run.state.status}`);
-    console.log(`  sandbox: ${sandboxOf(run.state)}`);
+    console.log(`  sandbox: ${sandboxOf(run.state)}${withoutSandbox(run)}`);
     for (const s of cfg.stages) {
       const st = run.state.stages[s.id];
       console.log(`  ${s.id} (${s.role}): ${leftOut(run, s) ? `left out (${skipOf(run, s.id).why})` : requiredAgain(run, s).length ? 'left out, but required now by changed files' : st?.status || 'not started'}${st?.verdict ? `, verdict ${st.verdict}` : ''}${st?.ranWith?.length ? `, at the same time as ${st.ranWith.join(', ')}` : ''}`);
