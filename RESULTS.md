@@ -41,4 +41,15 @@ JARVIS used 69% of the tokens.
 
 ## 0.2.0
 
-One run was made with JARVIS on Opus (2026-12-08, a one-route change). It stopped at QA and did not reach the commit. Its figures are in [PACK-README.md](PACK-README.md).
+One run was made with JARVIS on Opus (2026-12-08, a one-route change with 7 role starts). It stopped at QA, had no fix cycle and did not reach the commit.
+
+Tokens for that run, by model tier. Fresh input was under 200 tokens in all.
+
+| Tier | Out | Cache read | Cache write |
+|---|---:|---:|---:|
+| Opus | 85,873 | 4,284,016 | 270,876 |
+| Sonnet | 7,056 | 201,421 | 62,539 |
+
+JARVIS's own line in that run was 41,040 out, 3,602,906 cache read and 87,792 cache write.
+
+A budget of about 1.5 times that measurement was published with 0.2.0 and carried unchanged in the documents of later versions: Opus tier 130,000 out, 6,500,000 cache read and 410,000 cache write; Sonnet tier 11,000 out, 300,000 cache read and 95,000 cache write. It was never enforced, and it does not apply to later versions.

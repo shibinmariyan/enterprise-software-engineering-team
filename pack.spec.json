@@ -1033,11 +1033,10 @@
       },
       {
         "lines": [
-          "Measured once, on 2026-12-08, with version 0.2.0 and JARVIS on Opus: a one-route change with 7 role starts. Opus tier: 85,873 tokens out, 4,284,016 read from the cache, 270,876 written to it. Sonnet tier: 7,056 out, 201,421 read, 62,539 written. Fresh input was under 200 tokens in all.",
-          "Budget for one such run, set at about 1.5 times that measurement. Opus tier: 130,000 out, 6,500,000 cache read, 410,000 cache write. Sonnet tier: 11,000 out, 300,000 cache read, 95,000 cache write.",
-          "This budget is taken from one run that had no fix cycle and did not reach the commit. One run is an indication, not an average. A run with a fix cycle, a larger change or more roles will exceed it.",
-          "With JARVIS on Fable nothing was measured. JARVIS's own line (41,040 out, 3,602,906 cache read, 87,792 cache write in that run) would move to the Fable tier; the roles stay on Opus and Sonnet.",
-          "The host caps a run in money only (`--max-budget-usd`), not in tokens, and checks the cap between turns. This version has not been measured: its figures are expected to be lower, and that is not yet shown."
+          "No token budget has been set for this version, because no live run has been made on it. A budget is taken from a measured run of the same version.",
+          "Earlier versions were each measured once. Their figures are in `RESULTS.md`, each under its own version. One run is an indication, not an average, and a run with a fix cycle, a larger change or more roles uses more.",
+          "With JARVIS on Fable nothing has been measured on any version.",
+          "The pack reports token use and caps nothing. The host caps a run in money only (`--max-budget-usd`), not in tokens, and checks the cap between turns."
         ],
         "title": "Token budget"
       },
