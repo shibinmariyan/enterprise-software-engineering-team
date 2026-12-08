@@ -27,7 +27,7 @@ test('a ticket is made with the id given, starts as NEW, and appears in the trac
   const r = f.run('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
   assert.equal(r.code, 0, r.out);
   assert.equal(status(f, 'EXP-7'), 'NEW');
-  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| – \| Approval limit \| – \| NEW \|/);
+  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| – \| NEW \|/);
 });
 
 test('the status of a ticket follows its run from the first stage to the accepted run, and nobody types it', () => {
@@ -174,7 +174,7 @@ test('a hand edit of the tracker is gone after the next status change', () => {
   fs.appendFileSync(path.join(records(f), 'TRACKER.md'), '| EXP-99 | P1 | Invented | S | DONE | – | 0 | 0 | now |\n');
   f.must('ticket', 'set', 'EXP-7', 'size', 'M');
   assert.doesNotMatch(tracker(f), /EXP-99/);
-  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| – \| Approval limit \| M \|/);
+  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| M \|/);
 });
 
 test('board prints at most 15 lines and changes no file', () => {
@@ -281,4 +281,43 @@ test('during a run the main session changes a ticket only through the run script
     assert.notEqual(f.bash('main', command).decision, 'deny', command);
   }
   assert.equal(f.bash('main', `${run} board && echo x >> .agent-team/records/TRACKER.md`).decision, 'deny', 'one plain command and nothing else');
+});
+
+test('a ticket records where its id came from: the user, the script, or a named ticketing system', () => {
+  const f = project();
+  const day = new Date().toISOString().slice(0, 10);
+  f.must('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
+  f.must('ticket', 'new', 'PROJ-142', '--source', 'jira', '--title', 'Expired', 'coupon');
+  f.must('ticket', 'new', '--source', 'zoho-sprints', 'ZS-9', '--title', 'Receipt', 'size');
+  f.must('ticket', 'new', '--title', 'Login', 'redirect');
+  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \|/);
+  assert.match(rowOf(f, 'PROJ-142'), /\| PROJ-142 \| jira \|/);
+  assert.match(rowOf(f, 'ZS-9'), /\| ZS-9 \| zoho-sprints \|/);
+  assert.match(rowOf(f, `${day}-login-redirect`), /\| generated \|/);
+  assert.match(f.must('ticket', 'show', 'PROJ-142').out, /id from jira/);
+});
+
+test('a source is refused when it is not a plain name, when it claims to be generated, or when no id is given', () => {
+  const f = project();
+  for (const args of [
+    ['PROJ-1', '--source', 'https://example.invalid/x', '--title', 'Bad', 'source'],
+    ['PROJ-1', '--source', 'Jira Cloud', '--title', 'Bad', 'source'],
+    ['PROJ-1', '--source', 'generated', '--title', 'Bad', 'source'],
+    ['--source', 'jira', '--title', 'No', 'id', 'given'],
+    ['PROJ-1', 'PROJ-2', '--title', 'Two', 'ids'],
+  ]) assert.notEqual(f.run('ticket', 'new', ...args).code, 0, args.join(' '));
+  assert.ok(!fs.existsSync(records(f)), 'nothing was written');
+});
+
+test('a connector to a ticketing system is refused to every role, and during a run the main session is asked first', () => {
+  const f = project();
+  f.must('ticket', 'new', 'PROJ-142', '--source', 'jira', '--title', 'Expired', 'coupon');
+  f.start('PROJ-142').planned();
+  f.must('begin', 'backend');
+  for (const role of ['griot', 'vision', 'friday', 'herbie', 'jocasta', 'karen', 'edith', 'dum-e']) {
+    for (const tool of ['mcp__jira__get_issue', 'mcp__clickup__get_task', 'mcp__zoho_sprints__update_item', 'WebFetch']) {
+      assert.equal(f.hook(role, tool, { issue: 'PROJ-142', url: 'https://example.invalid/PROJ-142' }).decision, 'deny', `${role} ${tool}`);
+    }
+  }
+  for (const tool of ['mcp__jira__get_issue', 'mcp__jira__add_comment']) assert.equal(f.hook('main', tool, { issue: 'PROJ-142' }).decision, 'ask', tool);
 });

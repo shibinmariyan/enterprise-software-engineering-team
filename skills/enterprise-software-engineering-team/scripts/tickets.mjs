@@ -10,6 +10,9 @@ import path from 'node:path';
 export const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 export const PRIORITIES = ['P1', 'P2', 'P3'];
 export const SIZES = ['S', 'M', 'L'];
+/** Where a ticket id came from: `user` (the user gave it), `generated` (the script made it), or the plain name of the ticketing system
+ * the orchestrator read it from, through a connector the user set up (`jira`, `clickup`, `zoho-sprints`). A label: nothing here checks it. */
+export const SOURCE = /^[a-z0-9][a-z0-9-]{0,29}$/;
 /** States a person or the orchestrator may put a ticket in. Every other state is set by the run script as the run moves. */
 export const SIDE = ['WAITING_FOR_USER', 'BLOCKED'];
 const FINAL = ['DONE', 'ABORTED', 'CLOSED'];
@@ -57,7 +60,7 @@ export function events(project, id) {
 /** The ticket as it stands now, worked out from its events. */
 export function stateOf(project, id) {
   const all = events(project, id);
-  const t = { id, title: id, priority: '', size: '', status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
+  const t = { id, title: id, priority: '', size: '', source: '', status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
   for (const e of all) {
     // `before` is the status to go back to from a side state.
     if (SIDE.includes(e.to) && !SIDE.includes(t.status)) t.before = t.status;
@@ -67,7 +70,7 @@ export function stateOf(project, id) {
     // A loop is one time the work was sent back: counted from the log itself, so it cannot differ from it.
     if (e.to === 'REVIEW_CHANGES' && e.from !== e.to) t.review++;
     if (e.to === 'QA_FAILED' && e.from !== e.to) t.qa++;
-    for (const k of ['title', 'priority', 'size']) if (e.set && typeof e.set[k] === 'string') t[k] = e.set[k];
+    for (const k of ['title', 'priority', 'size', 'source']) if (e.set && typeof e.set[k] === 'string') t[k] = e.set[k];
   }
   return t;
 }
@@ -104,8 +107,8 @@ const when = (iso) => String(iso).slice(0, 16).replace('T', ' ');
 export function trackerText(project) {
   const { tickets, damaged } = all(project);
   const open = tickets.filter((t) => t.status !== 'CLOSED'), closed = tickets.filter((t) => t.status === 'CLOSED');
-  const row = (t) => `| ${[t.id, t.priority, t.title, t.size, t.status, t.with, t.review, t.qa, when(t.updated)].map(cell).join(' | ')} |`;
-  const head = '| Ticket | Priority | Title | Size | Status | With | Review loops | QA loops | Updated (UTC) |\n|---|---|---|---|---|---|---|---|---|';
+  const row = (t) => `| ${[t.id, t.source, t.priority, t.title, t.size, t.status, t.with, t.review, t.qa, when(t.updated)].map(cell).join(' | ')} |`;
+  const head = '| Ticket | Id from | Priority | Title | Size | Status | With | Review loops | QA loops | Updated (UTC) |\n|---|---|---|---|---|---|---|---|---|---|';
   const log = [];
   for (const t of tickets) for (const e of events(project, t.id)) log.push(e);
   log.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));

@@ -786,24 +786,28 @@ const commands = {
   },
   ticket(action, id, ...rest) {
     // The team's record of its tickets, under .agent-team/records/. Words only on the command line; a title is plain words.
-    const usage = 'Usage: ticket new [<ticket id>] --title <words> | ticket set <ticket id> <title | priority | size> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
+    const usage = 'Usage: ticket new [<ticket id>] [--source <name>] --title <words> | ticket set <ticket id> <title | priority | size> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
     const text = (words, max) => { const t = tickets.clean(words.join(' '), max); if (hasSecret(t)) fail('That text holds what looks like a secret. Nothing was recorded.'); return t; };
     if (action === 'new') {
-      const all = [id, ...rest].filter((x) => x !== undefined), at = all.indexOf('--title');
-      if (at < 0 || at > 1) fail(usage, 64);
-      const title = text(all.slice(at + 1), 120), given = at === 1 ? all[0] : tickets.idFromTitle(title);
+      // Before --title: an id, a source, both or neither. Everything after --title is the title.
+      const words = [id, ...rest].filter((x) => x !== undefined), at = words.indexOf('--title'), head = at < 0 ? [] : words.slice(0, at), sAt = head.indexOf('--source');
+      const named = sAt >= 0 ? head[sAt + 1] : undefined, ids = sAt >= 0 ? [...head.slice(0, sAt), ...head.slice(sAt + 2)] : head;
+      if (at < 0 || ids.length > 1 || (sAt >= 0 && named === undefined)) fail(usage, 64);
+      if (sAt >= 0 && (!tickets.SOURCE.test(named) || named === 'generated' || !ids.length)) fail('--source names where a given ticket id came from: `user`, or the plain name of the ticketing system it was read from, in lower case with hyphens (jira, clickup, zoho-sprints). It needs a ticket id. Nothing was recorded.', 64);
+      const title = text(words.slice(at + 1), 120), given = ids.length ? ids[0] : tickets.idFromTitle(title), source = ids.length ? named || 'user' : 'generated';
       if (title.length < 3) fail('Give the ticket a title of at least three characters: ticket new [<ticket id>] --title <words>', 64);
       if (!tickets.ID.test(given)) fail(`"${given}" cannot be a ticket id. Use letters, digits, dots, hyphens and underscores, starting with a letter or a digit, at most 80 characters.`, 64);
       if (tickets.exists(project, given)) fail(`Ticket ${given} already exists. Nothing was recorded.`);
-      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title }, why: 'ticket made' });
-      console.log(`Ticket ${given} made: "${title}". Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
+      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title, source }, why: 'ticket made' });
+      console.log(`Ticket ${given} made: "${title}" (id from: ${source}). The id is a label: this script checked it against no ticketing system.`);
+      console.log(`Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
       return;
     }
     if (!['set', 'move', 'close', 'show'].includes(action) || !tickets.ID.test(id || '')) fail(usage, 64);
     if (!tickets.exists(project, id)) fail(`There is no ticket "${id}".`);
     const t = tickets.stateOf(project, id);
     if (action === 'show') {
-      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
+      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; id from ${t.source || 'not recorded'}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
       for (const e of tickets.events(project, id).slice(-10)) console.log(`  ${e.time} ${e.from && e.from !== e.to ? `${e.from} -> ${e.to}` : e.to}${e.by ? `, by ${e.by}` : ''}${e.why ? `: ${e.why}` : ''}`);
       return;
     }

@@ -151,7 +151,7 @@ Two files can still conflict: the feature's BRD and its design file under `docs/
 
 Short names drift: one ticket writes `checkout`, the next writes `check-out`, and the history splits in two. So `ticket new --feature <name>` accepts only a name that is already known. A new feature needs `--new-feature <name>`, and the run script prints the known names first. The known names are read from the committed documents (the BRD file names and the headers of the ticket LLDs), so every machine sees the same list.
 
-**A ticket id is the id from the user's own tracker when there is one**, for example `PROJ-142`. When there is none, the run script makes one from the date and a short title: `2026-12-09-login-redirect`. It does not use a counter. The records folder is local, so two machines would both give out number 7, and the two LLD files would have the same name.
+**A ticket id is the id from the user's own tracker when there is one**, for example `PROJ-142`. It reaches the team in one of two ways: the user gives it, or JARVIS reads the ticket before the run through a connector the user set up in their own Claude Code. The pack ships no connector, no role can use one, and nothing is written back to the ticketing system. The ticket record keeps where its id came from. When there is none, the run script makes one from the date and a short title: `2026-12-09-login-redirect`. It does not use a counter. The records folder is local, so two machines would both give out number 7, and the two LLD files would have the same name.
 
 ## Light path
 
