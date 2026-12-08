@@ -539,7 +539,6 @@
     "vision": {
       "modelStep": 0,
       "writePaths": [
-        "CLAUDE.local.md",
         "docs/tdd/**",
         "docs/lld/**",
         "docs/architecture/**",

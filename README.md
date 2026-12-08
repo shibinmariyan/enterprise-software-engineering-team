@@ -2,21 +2,21 @@
 
 A Claude Code plugin: a software engineering team that takes one development request from requirements to a reviewed, tested commit on a local task branch. You talk only to the orchestrator, JARVIS. It runs eight specialist roles as separate subagents, each with its own tools and write paths.
 
-> **Status: 0.3.0, preview. No run has reached a commit yet.** One live run was made on 2026-12-08 (Claude Code 2.1.337, JARVIS on Opus, a one-route change). Five stages ran and the security review passed. QA returned `fail` because one acceptance criterion needed a test server on 127.0.0.1 and nobody was there to approve it, so the team stopped without committing. The pack's own behavioural test therefore records 0 of 1. The deterministic checks (validator, reproducible build, hook and run-script tests) pass.
+> **Status: 0.3.0, preview. No run has reached a commit yet.** One live run was made on 2026-12-08 (Claude Code 2.1.337, JARVIS on Opus, a one-route change). Five stages ran and the security review passed. QA returned `fail` because one acceptance criterion needed a test server on 127.0.0.1 and nobody was there to approve it, so the team stopped without committing. The pack has changed since that run (local test servers allowed, database commands gated, more secret files refused, project facts moved to `docs/`) and has not been run live again. The pack's own behavioural test therefore records 0 of 1. The deterministic checks (validator, reproducible build, hook and run-script tests) pass.
 
 ## The team
 
 | Name | Role | May change |
 |---|---|---|
 | JARVIS | Orchestrator: runs the stages, records approvals, commits | git only, after QA passes |
-| GRIOT | Business analyst: requirements and acceptance criteria | `docs/requirements/` |
-| VISION | Principal technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/agent-context/`, `docs/architecture/`, `docs/adr/` |
+| GRIOT | Business analyst: requirements and acceptance criteria | `docs/brd/`, `docs/prd/` |
+| VISION | Principal technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/architecture/`, `docs/tdd/`, `docs/lld/`, `docs/adr/` |
 | JOCASTA | Principal database architect: assessment, schema and migration design, database review | `docs/database/` |
 | H.E.R.B.I.E. | Backend engineer | backend, migration and test folders |
 | FRIDAY | Frontend engineer | frontend folders |
 | D.U.M.-E | DevOps and cloud architect (never deploys) | infrastructure and pipeline folders |
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; does not change code | `docs/qa/` |
+| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/`, `docs/INDEX.md` |
 
 ## How a run flows
 
@@ -52,13 +52,15 @@ Read the files under `hooks/` and `skills/enterprise-software-engineering-team/s
 - **Check the write paths against your project.** Each role's folders are fixed when the pack is generated (for example `backend/**`, `frontend/**`, `src/components/**`). If your project uses a different layout, a role's work fails its path check. Regenerate the pack from `pack.spec.json` with your project's folders.
 - **Turn on your host's sandbox.** It is the only full control; command matching can be bypassed.
 - **Engram (optional).** The roles can query an [Engram](https://github.com/rhanka/engram) code graph in `.engram/` to read less of the codebase. The pack does not ship, install, build or refresh it; you do, in a terminal, following Engram's own instructions. Before installing Engram, check that the npm package `@sentropic/engram` really comes from that project. [PACK-README.md](PACK-README.md) also describes an optional local documentation folder and skills from framework maintainers.
-- **Decide whether tests may open a local server.** The pack does not say whether a test may listen on 127.0.0.1. In the one live run KAREN treated it as needing your approval and stopped. Tell JARVIS your answer in the request if your tests start a server.
+- **Project facts live in `docs/architecture/project-facts.md`.** VISION writes that file at onboarding and every role reads it first. The team does not write `CLAUDE.md` or `CLAUDE.local.md`.
+- **Local test servers are allowed.** A test may start the project's own server on 127.0.0.1 and call it. Reaching another machine is network and needs your approval. This rule was added after the live run below and has not been run live.
 
 ## Limitations
 
 [PACK-README.md](PACK-README.md) lists the general limitations and the full table of what is enforced and what is not. Also note:
 
-- **Destructive database operations are not gated by the hook.** The hook recognises git, package managers, network tools and cloud CLIs, but not database clients or migration tools (`psql`, `mysql`, `prisma migrate reset`, `alembic downgrade`, `manage.py flush`). A role with shell access and write paths, such as H.E.R.B.I.E., is stopped from running them only by its instructions. Do not point the team at a project whose shell can reach a database you care about, or use a sandbox.
+- **Database commands go through you.** No member runs a database client, a dump or restore, a migration or a seed on its own; the role writes the exact command for you to run. If a member tries one, the hook asks you first, and refuses where nobody can answer. The hook matches command names (`psql`, `mysql`, `prisma migrate`, `alembic`, `manage.py migrate` and similar). It cannot see a test run that connects to a database whose address is in the shell's environment, so run the team in a shell that holds no database credentials, or use a sandbox.
+- **Secret files and your Claude files are closed to every member.** Secret files (`.env`, keys, certificates, `secrets.*`, credential files, Terraform variables and state) are refused. `CLAUDE.md` and `CLAUDE.local.md` may be read and never changed. No member reads or writes a `.claude/` folder, in the project or in your home folder. A folder-wide search such as `grep -r` can still read a secret file; only a sandbox stops that.
 - **Only the `assess` and `build` groups run at the same time.** The rest of planning, the reviews and QA run one after another, because each depends on the one before. KAREN writes the test plan before development, not during it.
 - **VISION and JOCASTA do not hold a conversation.** Each round of discussion is one stage reading the other's handoff, and a disagreement costs one fix cycle. At the limit, JARVIS shows you both positions.
 - **Nothing forces the planning stages to run.** JARVIS proposes design, db-assessment, db-design and db-alignment, and you agree to any it leaves out. Only db-alignment and db-review are brought back by the run script, when database files change.

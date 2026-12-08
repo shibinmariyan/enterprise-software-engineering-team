@@ -110,7 +110,7 @@ No behavioural test results are recorded for this version. Not tested on any hos
 - The pack has standards skills for Node.js, NestJS, Python, frontend, database and infrastructure only. On another stack the roles work from the project's code alone.
 - A developer role has a shell, and the hook reads the command text; it is not a sandbox. Whether the host's own sandbox applies to role agents started by the pack is not tested.
 - Usage figures come from Claude Code's own record files, whose format is not a documented interface: when it changes, the command reports "usage unavailable" and gives no total. Not tested: a run that spans two sessions, Windows and macOS.
-- `CLAUDE.local.md` was not handed to the role agents by the host in the one live run; the roles read it themselves as their first step.
+- The host does not hand `docs/architecture/project-facts.md` to the role agents; the roles read it themselves as their first step.
 - A developer's deviation request stops its stage with a flag; sending it to VISION and back is done by JARVIS by hand, and the count of deviation requests is JARVIS's own note.
 - Results depend on the model you run it with. A smaller model than the ones under "Tested with" may not follow the steps.
 
@@ -166,7 +166,11 @@ No behavioural test results are recorded for this version. Not tested on any hos
 ## What the roles can reach
 
 - No role has a database connection, a deploy command or a network tool. The pack adds no MCP server. Only JARVIS uses git, and it never pushes, never sets a git setting or identity, and never runs `git init`.
-- No role reads a secret file (`.env`, keys, certificates, credential files), or writes `CLAUDE.md` or anything under `.claude/`. The hook holds this by file name for the file tools and by pattern for shell commands.
+- Database: no member runs a database client, a dump or restore, a migration or a seed on its own. The role writes the exact command for you to run. If a member tries one, the hook asks you first (`enforced`, by command name), and refuses it where nobody can answer.
+- Secret files (`.env` and `.env.*`, keys, certificates, keystores, `secrets.*`, credential and service-account files, Terraform variables and state) are refused for every member, by file name for the file tools and by pattern for shell commands (`enforced`).
+- `CLAUDE.md` and `CLAUDE.local.md` may be read and are never changed, moved or deleted by any member. No member reads or writes a `.claude/` folder, in the project or in your home folder, except the pack's own installed files (`enforced`). The team keeps its project facts in `docs/architecture/project-facts.md`.
+- A test may start the project's own server on `127.0.0.1`; that is local. Reaching another machine is network and needs your approval.
+- Limits: the hook reads command text. A folder-wide search such as `grep -r` can still read a secret file, and a test run can reach a database whose address is in the shell's environment. Run the team in a shell that holds no database credentials, and turn on your host's sandbox.
 
 ## Not in this version
 

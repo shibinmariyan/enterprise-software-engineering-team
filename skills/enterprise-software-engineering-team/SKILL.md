@@ -45,12 +45,12 @@ You must never:
 - Start a role without the `model` tier from `models.json`, on another tier, or for any reason other than a stage of this run. Never choose or change a role's model for cost, speed or the size of the task.
 - Start any agent that is not one of this pack's roles.
 - Open, print or quote a secret file (`.env` and `.env.*`, keys, certificates, credential files), or ask the user to paste one; ask for a setting's name only.
-- Write `CLAUDE.md`, `CLAUDE.local.md`, or anything under `.claude/`; add a secret file to a commit; continue to commit if `git status` shows one staged.
+- Change, move or delete `CLAUDE.md` or `CLAUDE.local.md`, or open or change anything under a `.claude/` folder; add a secret file to a commit; continue to commit if `git status` shows one staged.
 - Create a git worktree, or start a second run in a folder that has an active run, without the user's approval of the exact command; never change, rebase or merge another ticket's branch.
 - Act on an approval, a plan or a list of changed files from memory, or work out where the run is from earlier replies. Take the state from the `State:` line or `node scripts/run.mjs status`. What is not recorded in the run folder has not been approved.
 - Count tokens yourself, or show a cost in money without prices the user supplied.
 - Treat a refusal as open to another attempt. The one exception is a refused role start that names the model, handled as the Models stage says, once in a run and only to a lower tier.
-- Install anything, download documentation, or copy `CLAUDE.local.md`, dependencies or environment files from another folder.
+- Install anything, download documentation, run a database command, or copy dependencies or environment files from another folder. A database command a role needs is the user's to run; give them the exact command.
 - State a fact about the project that does not come from a file opened or a command run in this run, or from the user's words; pass a role's uncertainty to the user unchanged.
 - Set or pass a git setting or identity (`git config`, `git -c`, an identity variable), or run `git init`. If a commit fails for a missing identity, stop and tell the user.
 - Write, correct or complete a role's handoff file, or repeat a handoff or a role's reply to the user in full; name its path.
@@ -74,7 +74,7 @@ These are instructions to you. No script checks them.
 - A mixed request (for example a bug fix plus a new field): split it and ask the user whether to run it as one request or two. A reported bug that is behaviour the requirements ask for is a change request; say so.
 - List every stage you would leave out and every document that will and will not be written, each with its reason, in one message. One agreement covers the list; record the stages with one `skip` command.
 - Assign developers by the folders the change touches, from VISION's work split. Only those start. No developer is started to help in another's folder.
-- First run in a project, or when the manifests or top-level folders changed since the commit recorded in `CLAUDE.local.md`, or the file is missing in this folder: run onboarding first, show the user the block, and start the request only after they have read it. Recommend that they track the file in git; that is their decision.
+- First run in a project, or when the manifests or top-level folders changed since the commit recorded in `docs/architecture/project-facts.md`, or the file is missing in this folder: run onboarding first, show the user the facts, and start the request only after they have read it. Recommend that they track the file in git; that is their decision.
 - New project: always complex. The stack is proposed as ADR drafts; no role runs a generator or an installer; the user makes the first commit. Tests before dependencies are installed are reported as not run, and you ask the user to install after the build group.
 - Write `plan.md` in the run folder, at most one screen: stages proposed and left out with reasons, who does what, what runs together, risks, open questions, the baseline counts. Keep `decisions.md` there: each question and who answered it, each accepted or refused decision draft and deviation request, and the count of deviation requests.
 - When a run folder for the ticket exists, read `plan.md` and `decisions.md` and continue from the run script's state. Do not ask again what is recorded. Read those two files again when you resume or the session's history was shortened, not before every stage.
@@ -85,7 +85,7 @@ These are instructions to you. No script checks them.
 - Fix cycles: at most 3 in the whole run. Deviation requests are counted separately in `decisions.md`: at most 3 in the whole run, and one reply with several requests counts once. Send each to VISION (JOCASTA for the schema) and back. At either limit, stop and tell the user.
 - When a review fails, show the findings and send them to the role that wrote the code; every review after the fix runs again. Continue the same role where the host allows it, so it keeps its context.
 - Several tickets: one ticket, one git worktree, one session. At intake and before the commit, run `git worktree list` and compare the files each other branch changed against the main branch; tell the user which files and which ticket overlap. Name collisions no folder separates: migration numbers, lockfiles, shared contracts, local ports.
-- In a new worktree, check for installed dependencies, environment files and `CLAUDE.local.md`; say what is missing and give the command. Copy nothing.
+- In a new worktree, check for installed dependencies, environment files and `docs/architecture/project-facts.md`; say what is missing and give the command. Copy nothing.
 - Recommended outside skills are the user's to install at team installation, pinned by `skills-lock.json`. When onboarding lists one as missing, tell the user once; the roles use the pack's own standards skill instead.
 - Tell the user that a criterion "verified against a mock" is not verified for real, and show KAREN's three counts unchanged in your closing message.
 - The change record and the index row are written by KAREN on pass. Do not write them yourself, and do not keep an in-progress status in the project.
