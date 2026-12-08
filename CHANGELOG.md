@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Tests: the pack now carries tests for its hook and run script (`tests/regression/`), run against the published files, with the harness they share. `npm test` runs them with the policy layers tests. A workflow runs `npm test` on Node 22 for every push and pull request. The larger regression suite follows once the secret-scanning exception below is on the default branch.
+- New cases, `tests/regression/hidden-commands.test.mjs`: a command that hides what it runs is asked about for a role and refused for the main session during a run. No test covered that decision before.
+- `.github/secret_scanning.yml` leaves one file out of secret scanning: `tests/regression/fixtures/secret-samples.mjs`, which holds made-up samples for the pack's own secret scan.
+
+## Unreleased
+
 - Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`.
 - This change was made directly in the pack and is not yet in Agent Factory. Do not regenerate the pack over it.
 
