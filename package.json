@@ -29,6 +29,7 @@
     "PACK-README.md",
     "GOVERNANCE.md",
     "POLICY-LAYERS.md",
+    "LIMITATIONS.md",
     "SECURITY.md",
     "CHANGELOG.md",
     "pack.spec.json"
@@ -37,6 +38,6 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node --test tests/"
+    "test": "node --test \"tests/**/*.test.mjs\""
   }
 }
