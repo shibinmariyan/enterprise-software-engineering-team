@@ -15,6 +15,7 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 - [When to use it](#when-to-use-it)
 - [Security model](#security-model)
 - [Check that the protections are on](#check-that-the-protections-are-on)
+- [How your files and sensitive data are handled](#how-your-files-and-sensitive-data-are-handled)
 - [What it never does](#what-it-never-does)
 - [Customise the policy](#customise-the-policy)
 - [Measured results](#measured-results)
@@ -240,6 +241,45 @@ The pack cannot check everything for you, and it cannot turn the host's sandbox 
 - The sandbox result was recorded on Linux only.
 
 [SECURITY.md](SECURITY.md) explains each step, [GOVERNANCE.md](GOVERNANCE.md) lists every claim with its label and test, and [LIMITATIONS.md](LIMITATIONS.md) has the full list of what is not checked.
+
+## How your files and sensitive data are handled
+
+**Where your data goes.** Whatever a role reads becomes part of that role's conversation with the model, through your own Claude Code session and account. The pack itself sends nothing anywhere: it has no web tool, adds no MCP server, and its hook and run script make no network call.
+
+| Kind of file or data | How the team treats it | Checked by |
+|---|---|---|
+| Secret files: `.env` files, keys and certificates, credential files, `secrets.*`, Terraform variables and state, `.npmrc`, `.netrc`, `kubeconfig`, and `~/.ssh`, `~/.aws`, `~/.gnupg` | No role may read or change them | the hook |
+| Other folders you treat as secret | Add them to `secretPaths` in a policy file (see [Customise the policy](#customise-the-policy)); then no role may read or change them | the hook |
+| `CLAUDE.md` and `CLAUDE.local.md` | May be read, never changed | the hook |
+| `.claude/` folders, in the project and in your home folder | No role reads or writes them | the hook |
+| Project code and documents | Any role may read them. A role writes only inside its own write paths | the hook for file tools; the run script's changed-file check for the shell, which detects and does not prevent |
+| Folders no role should change | Add them to `forbiddenPaths` in a policy file | the hook |
+| A secret written into a handoff, a note, a commit message or a staged change | The stage or the commit is refused, and the file and line are named, never the value | the run script, by pattern |
+| Production data and customer records | Roles are told never to store them | an instruction only; nothing checks it |
+| Personal data in the code being changed | A change that touches it is never sized trivial or light, so it gets the full review | JARVIS's sizing, which is an instruction |
+
+**What the team stores, and where.**
+
+- **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log.
+- **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
+- **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
+- **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
+- **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.
+
+**What you must do yourself.**
+
+- Do not paste a secret or customer data into a request. Give the name of a setting, not its value. Once pasted, it is already in the model's context.
+- Keep production credentials and real customer data off the machine you run the team on.
+- Start Claude Code from a shell with no credentials in its environment.
+- Turn on the host's sandbox (see [Check that the protections are on](#check-that-the-protections-are-on)).
+
+**Known gaps.**
+
+- The secret-file rule matches file names. A folder-wide search such as `grep -r` can still read a secret file.
+- The secret scan matches by shape. A secret in a form no pattern knows is not seen.
+- A role that runs its own code can read any file your user can read. The hook does not see what that code opens.
+
+[SECURITY.md](SECURITY.md) has the detail on session records, and [GOVERNANCE.md](GOVERNANCE.md) has the data handling statement and the label of each control.
 
 ## What it never does
 
