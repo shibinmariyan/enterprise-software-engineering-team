@@ -26,6 +26,9 @@
         ".github/workflows/**",
         "Dockerfile",
         "docker-compose.yml",
+        ".gitignore",
+        ".editorconfig",
+        ".dockerignore",
         "docs/deployment/**"
       ]
     },
@@ -93,7 +96,8 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/requirements/**"
+        "docs/brd/**",
+        "docs/prd/**"
       ]
     },
     "herbie": {
@@ -122,7 +126,8 @@
         "migrations/**",
         "prisma/**",
         "alembic/**",
-        "tests/**"
+        "tests/unit/**",
+        "tests/integration/**"
       ]
     },
     "jocasta": {
@@ -162,7 +167,14 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/qa/**"
+        "e2e/**",
+        "tests/e2e/**",
+        "playwright/**",
+        "cypress/**",
+        "tests/api/**",
+        "docs/test/**",
+        "docs/changes/**",
+        "docs/INDEX.md"
       ]
     },
     "orchestrator": {
@@ -200,7 +212,9 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/agent-context/**",
+        "CLAUDE.local.md",
+        "docs/tdd/**",
+        "docs/lld/**",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -208,12 +222,69 @@
   },
   "commit": {
     "after": "qa",
+    "branchHint": "`feature/<ticket-id>-<short-name>`, `bugfix/<ticket-id>-<short-name>` or `hotfix/<ticket-id>-<short-name>`",
+    "branchPattern": "^(feature|bugfix|hotfix)/[A-Za-z0-9][A-Za-z0-9._-]*$",
     "protectedBranches": [
       "main",
       "master"
     ]
   },
   "forbiddenPaths": [],
+  "handoffs": {
+    "backend": {
+      "role": "herbie",
+      "writes": "backend"
+    },
+    "db-alignment": {
+      "role": "vision",
+      "writes": "db-alignment"
+    },
+    "db-assessment": {
+      "role": "jocasta",
+      "writes": "db-assessment"
+    },
+    "db-design": {
+      "role": "jocasta",
+      "writes": "db-design"
+    },
+    "db-review": {
+      "role": "jocasta",
+      "writes": "db-review"
+    },
+    "design": {
+      "role": "vision",
+      "writes": "design"
+    },
+    "frontend": {
+      "role": "friday",
+      "writes": "frontend"
+    },
+    "infrastructure": {
+      "role": "dum-e",
+      "writes": "infrastructure"
+    },
+    "onboarding": {
+      "role": "vision",
+      "writes": "onboarding"
+    },
+    "qa": {
+      "role": "karen",
+      "writes": "qa"
+    },
+    "requirements": {
+      "role": "griot",
+      "writes": "requirements"
+    },
+    "security-review": {
+      "role": "edith",
+      "writes": "security-review"
+    },
+    "test-plan": {
+      "role": "karen",
+      "writes": "test-plan"
+    }
+  },
+  "models": true,
   "opaque": [
     "^(eval|source|\\.)\\s",
     "^\\$",
@@ -352,6 +423,7 @@
     "(^|/)\\.claude-plugin/",
     "(^|/)hooks/hooks\\.json$",
     "^\\.git/",
+    "(^|/)CLAUDE\\.md$",
     "(^|/)\\.(bashrc|zshrc|profile)$"
   ],
   "secretPaths": [

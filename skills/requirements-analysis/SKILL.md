@@ -17,6 +17,8 @@ Writes requirements a team can build and test: functional and non-functional req
 2. Give each requirement an id, a source marker and at least one acceptance criterion written as Given, When, Then.
 3. Write non-functional requirements with a measurable threshold, or raise a question asking for one.
 4. List what is out of scope and every open question.
+5. For a modification or revamp, write the current behaviour and the wanted behaviour side by side, each current line cited as `file:line`. Anything the request does not mention stays as it is.
+6. Mark a conflict between two sources `[Contradiction: <source> against <source>]` and a half-confirmed fact `[Partial: <file:line>, what is unconfirmed]`; each contradiction is also an open question.
 
 ## Checks before you finish
 

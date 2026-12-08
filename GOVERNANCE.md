@@ -1,4 +1,4 @@
-# Governance: enterprise-software-engineering-team 0.1.0
+# Governance: enterprise-software-engineering-team 0.3.0
 
 This document maps the pack to published risk lists. **It is not a certification, an audit or legal advice, and the pack makes no claim to meet any standard or law.** Whether a law applies to your use is your decision.
 
