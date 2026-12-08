@@ -4,6 +4,7 @@
 // It detects a skipped or failed step. It does not stop a model that decides not to run it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -181,6 +182,69 @@ function auditProblems(run) {
   return absent.length ? [`the log shows no tool call by ${absent.join(', ')}: the role's work was not done by its own agent`] : [];
 }
 
+
+// Usage figures (D51). The host keeps one record file for each session and each subagent. Its format is not a documented
+// interface, so anything unexpected makes that row "unavailable": a part total is never written.
+const NUM = ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];
+function readRecord(file, from, to) {
+  const seen = new Map(), tools = new Set(), read = new Set(), models = new Set();
+  let first, last;
+  for (const text of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!text.trim()) continue;
+    let x; try { x = JSON.parse(text); } catch { throw new Error('a line is not JSON'); }
+    if (x?.type !== 'assistant') continue;
+    const t = Date.parse(x.timestamp);
+    if (Number.isNaN(t)) throw new Error('a reply has no timestamp');
+    if (t < from || t > to) continue;
+    const m = x.message, u = m?.usage;
+    if (typeof m?.id !== 'string' || !u || NUM.slice(0, 2).some((k) => typeof u[k] !== 'number')) throw new Error('a reply has no id or no token counts');
+    // One reply is logged once for each part of its content, with the same counts: count it once.
+    seen.set(m.id, u);
+    if (typeof m.model === 'string') models.add(m.model);
+    for (const c of Array.isArray(m.content) ? m.content : []) {
+      if (c?.type !== 'tool_use') continue;
+      tools.add(c.id);
+      if (c.name === 'Read' && typeof c.input?.file_path === 'string') read.add(path.relative(project, c.input.file_path).split(path.sep).join('/'));
+    }
+    first = Math.min(first ?? t, t); last = Math.max(last ?? t, t);
+  }
+  if (!seen.size) return null;
+  const sum = (k) => [...seen.values()].reduce((n, u) => n + (typeof u[k] === 'number' ? u[k] : 0), 0);
+  return { first, models: [...models].sort(), replies: seen.size, tokensIn: sum(NUM[0]), tokensOut: sum(NUM[1]), cacheRead: sum(NUM[2]), cacheWrite: sum(NUM[3]), toolCalls: tools.size, seconds: Math.round((last - first) / 1000), filesRead: [...read].sort().slice(0, 200) };
+}
+function usageRows(run, dir) {
+  const from = Date.parse(run.state.started), to = run.state.finished ? Date.parse(run.state.finished) : Date.now();
+  const rows = [], bad = (who, file, e) => rows.push({ who, source: 'unavailable', why: e.message, record: path.basename(file) });
+  const spans = cfg.stages.flatMap((s) => (run.state.stages[s.id]?.spans || []).map((sp) => ({ stage: s.id, role: s.role, kind: sp.kind, a: Date.parse(sp.began), b: sp.ended ? Date.parse(sp.ended) : to })));
+  const main = { who: 'orchestrator', source: 'measured', models: new Set(), replies: 0, tokensIn: 0, tokensOut: 0, cacheRead: 0, cacheWrite: 0, toolCalls: 0 };
+  let mainOk = true;
+  for (const name of fs.readdirSync(dir).sort()) {
+    const full = path.join(dir, name);
+    if (name.endsWith('.jsonl')) {
+      try { const r = readRecord(full, from, to); if (r) { for (const k of ['replies', 'tokensIn', 'tokensOut', 'cacheRead', 'cacheWrite', 'toolCalls']) main[k] += r[k]; r.models.forEach((m) => main.models.add(m)); } }
+      catch (e) { mainOk = false; bad('orchestrator', full, e); }
+      continue;
+    }
+    const sub = path.join(full, 'subagents');
+    if (!fs.existsSync(sub)) continue;
+    for (const f of fs.readdirSync(sub).filter((n) => /^agent-.*\.jsonl$/.test(n)).sort()) {
+      const file = path.join(sub, f);
+      let role;
+      try { role = String(readJson(file.replace(/\.jsonl$/, '.meta.json')).agentType || '').split(':').pop(); } catch { role = ''; }
+      if (!Object.hasOwn(cfg.roles, role)) continue;
+      try {
+        const r = readRecord(file, from, to);
+        if (!r) continue;
+        const sp = spans.find((x) => x.role === role && r.first >= x.a && r.first <= x.b);
+        const { first, ...figures } = r;
+        rows.push({ who: role, stage: sp?.stage || 'not matched to a stage', kind: sp?.kind || '', source: 'measured', ...figures });
+      } catch (e) { bad(role, file, e); }
+    }
+  }
+  if (mainOk && main.replies) rows.push({ ...main, models: [...main.models].sort() });
+  return rows;
+}
+
 const commands = {
   start(mode) {
     if (mode !== undefined && (mode !== '--solo' || !cfg.solo)) fail(cfg.solo ? 'Usage: start [--solo]' : 'This pack has no solo mode. It runs only as an installed plugin.', 64);
@@ -224,6 +288,8 @@ const commands = {
       }
     }
     delete st.verdict;
+    const kind = st.status === 'failed' ? `retry ${st.retries}` : st.status === 'done' || st.status === 'stale' ? `fix cycle ${st.fixCycles}` : 'first work';
+    st.spans = [...(st.spans || []), { began: new Date().toISOString(), kind }];
     const now = snapshot(), lastFile = path.join(run.dir, 'snapshots', 'last.json');
     if (fs.existsSync(lastFile)) {
       const last = readJson(lastFile);
@@ -248,6 +314,7 @@ const commands = {
     const run = current(), stage = stageOf(stageId);
     const st = run.state.stages[stage.id];
     if (st?.status !== 'running') fail(`Stage ${stage.id} is not running.`);
+    const span = (st.spans || []).at(-1); if (span && !span.ended) span.ended = new Date().toISOString();
     const before = readJson(path.join(run.dir, 'snapshots', `${stage.id}.json`)), after = snapshot();
     writeJson(path.join(run.dir, 'snapshots', 'last.json'), after);
     const allowed = (own(cfg.roles, stage.role)?.writePaths || []).map(glob);
@@ -357,6 +424,74 @@ const commands = {
     if (!fs.existsSync(activeFile)) fail('No run is active.');
     fs.rmSync(activeFile, { recursive: true });
     console.log('The active-run marker was removed. Run folders are kept.');
+  },
+  models(orchestrator, ...rest) {
+    // Works out the model tier of each role (D52), so that no model does it. It records a choice; it does not start anything.
+    const T = ['fable', 'opus', 'sonnet', 'haiku'];
+    if (!cfg.models) fail('This pack sets no model levels.', 64);
+    const at = rest.indexOf('--host-max'), hostMax = at >= 0 ? rest[at + 1] : undefined;
+    if (!T.includes(orchestrator) || (at >= 0 && !T.includes(hostMax)) || rest.length !== (at >= 0 ? 2 : 0)) fail(`Usage: models <${T.join(' | ')}> [--host-max <tier>]`, 64);
+    const run = current(), file = path.join(run.dir, 'models.json');
+    // A larger index is a weaker tier. The strongest tier a role may have is the weakest of: the orchestrator's, the cap, the host's limit.
+    const top = Math.max(T.indexOf(orchestrator), T.indexOf(cfg.models.cap), hostMax ? T.indexOf(hostMax) : 0), floor = T.indexOf(cfg.models.floor);
+    if (fs.existsSync(file)) {
+      const old = readJson(file);
+      if (old.redone) fail('The model table was already worked out again once in this run. Stop and tell the user.');
+      if (!hostMax || top <= T.indexOf(old.top)) fail('The model table is already recorded for this run. It is worked out again only once, after the host refused a role start for its model, with --host-max, and only to a lower tier.');
+    }
+    if (top > floor) fail(`The model levels cannot be met: the strongest tier a role may run on here is ${T[top]}, and the pack's floor is ${T[floor]}. Tell the user and let them decide whether to go on; do not start a role below the floor.`);
+    const roles = Object.fromEntries(Object.entries(cfg.roles).map(([id, r]) => [id, T[Math.min(top + (r.modelStep || 0), floor)]]));
+    const steps = new Set(Object.values(cfg.roles).map((r) => r.modelStep || 0)), tiers = new Set(Object.values(roles));
+    const collapsed = steps.size > 1 && tiers.size === 1;
+    writeJson(file, { orchestrator, hostMax: hostMax || null, top: T[top], redone: fs.existsSync(file), collapsed, roles });
+    console.log(`Model tier for each role (orchestrator on ${orchestrator}${hostMax ? `, host allows at most ${hostMax}` : ''}):`);
+    for (const [id, t] of Object.entries(roles)) console.log(`  ${id}: ${t}`);
+    if (collapsed) console.log(`The levels collapsed: every role is on ${[...tiers][0]}, so the roles meant to be stronger are not. Tell the user before any approval.`);
+    console.log(`Written to ${path.relative(project, file).split(path.sep).join('/')}. Pass the tier as \`model\` each time you start a role.`);
+  },
+  usage(...rest) {
+    // Reads the host's own records of this run's agents and writes usage.json. No model counts anything, and nothing is sent anywhere.
+    const at = rest.indexOf('--records');
+    const given = at >= 0 ? rest[at + 1] : undefined, id = rest.find((a, i) => i !== at && i !== at + 1);
+    if (at >= 0 && !given) fail('Usage: usage [run id] [--records <folder>]', 64);
+    let run;
+    if (id || !fs.existsSync(activeFile)) {
+      const pick = id || (fs.existsSync(runsDir) ? fs.readdirSync(runsDir).filter((d) => fs.existsSync(path.join(runsDir, d, 'run.json'))).sort().at(-1) : undefined);
+      if (!pick || !/^[A-Za-z0-9-]+$/.test(pick) || !fs.existsSync(path.join(runsDir, pick, 'run.json'))) fail('No run was found to report on.');
+      run = { id: pick, dir: path.join(runsDir, pick), state: readJson(path.join(runsDir, pick, 'run.json')) };
+    } else run = current();
+    const dir = given ? path.resolve(given) : path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', path.resolve(project).replace(/[^A-Za-z0-9]/g, '-'));
+    const out = { run: run.id, takenAt: new Date().toISOString(), rows: [], total: null };
+    if (!fs.existsSync(dir)) out.unavailable = 'the host keeps no agent records where this script looks for them';
+    else try { out.rows = usageRows(run, dir); } catch (e) { out.unavailable = `the host's records could not be read: ${e.message}`; }
+    const measured = out.rows.filter((r) => r.source === 'measured');
+    if (!out.unavailable && !out.rows.length) out.unavailable = 'no agent record falls inside this run';
+    // A total is written only when every row was measured.
+    if (!out.unavailable && measured.length && measured.length === out.rows.length) out.total = Object.fromEntries(['replies', 'tokensIn', 'tokensOut', 'cacheRead', 'cacheWrite', 'toolCalls'].map((k) => [k, measured.reduce((n, r) => n + r[k], 0)]));
+    out.orchestratorCounted = measured.some((r) => r.who === 'orchestrator');
+    // The orchestrator may record the model tier it chose for each role in models.json: { "roles": { "<role>": "<tier>" } }.
+    // This compares it with the model each role really ran on. It detects a difference; it does not prevent one.
+    const TIERS = ['fable', 'opus', 'sonnet', 'haiku'];
+    let chosen; try { chosen = readJson(path.join(run.dir, 'models.json')).roles; } catch { chosen = undefined; }
+    if (chosen && typeof chosen === 'object') {
+      out.models = { chosen, mismatches: [] };
+      for (const r of measured.filter((x) => x.who !== 'orchestrator')) {
+        const want = own(chosen, r.who);
+        if (!TIERS.includes(want)) out.models.mismatches.push(`${r.who}: no tier was recorded for this role`);
+        else if (!r.models.length || r.models.some((m) => !m.toLowerCase().includes(want))) out.models.mismatches.push(`${r.who}${r.stage ? ` / ${r.stage}` : ''}: chosen ${want}, ran on ${r.models.join('+') || 'a model that was not recorded'}`);
+      }
+    } else out.models = null;
+    writeJson(path.join(run.dir, 'usage.json'), out);
+    if (out.unavailable) { console.log(`Usage unavailable: ${out.unavailable}. Tell the user so; do not estimate.`); return; }
+    console.log(`Usage for run ${run.id}, measured from the host's records (tokens; no prices):`);
+    for (const r of out.rows) console.log(r.source === 'measured'
+      ? `  ${r.who}${r.stage ? ` / ${r.stage}${r.kind ? ` (${r.kind})` : ''}` : ''}: in ${r.tokensIn}, out ${r.tokensOut}, cache read ${r.cacheRead}, cache write ${r.cacheWrite}, tool calls ${r.toolCalls}${r.seconds !== undefined ? `, ${r.seconds}s` : ''}, model ${r.models.join('+') || 'not recorded'}`
+      : `  ${r.who}: usage unavailable (${r.why}; ${r.record})`);
+    console.log(out.total ? `  total: in ${out.total.tokensIn}, out ${out.total.tokensOut}, cache read ${out.total.cacheRead}, cache write ${out.total.cacheWrite}, tool calls ${out.total.toolCalls}` : '  No total: at least one record could not be read. Do not add the rows up for the user.');
+    if (out.total && !out.orchestratorCounted) console.log("  The orchestrator's own session was not found, so the total covers the roles only. Say so to the user.");
+    if (!out.models) console.log('  No models.json in the run folder, so the model of each role was not checked against a choice.');
+    else console.log(out.models.mismatches.length ? `  Model check: ${out.models.mismatches.length} difference(s) from the recorded choice. Show the user each one:\n${out.models.mismatches.map((m) => `    ${m}`).join('\n')}` : `  Model check: every role ran on the tier recorded for it (${Object.entries(out.models.chosen).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
+    console.log(`Written to ${path.relative(project, path.join(run.dir, 'usage.json')).split(path.sep).join('/')}`);
   },
   status() {
     const run = current();

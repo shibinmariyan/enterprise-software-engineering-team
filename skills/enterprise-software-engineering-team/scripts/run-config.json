@@ -33,6 +33,26 @@
         "maxLength": 3000,
         "name": "criteriaDone",
         "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "db-alignment": [
@@ -153,6 +173,21 @@
         "maxLength": 2000,
         "name": "files",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "affected",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 12000,
+        "name": "taskList",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "documents",
+        "type": "string-list"
       }
     ],
     "frontend": [
@@ -174,6 +209,26 @@
       {
         "maxLength": 3000,
         "name": "criteriaDone",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
         "type": "string-list"
       }
     ],
@@ -202,6 +257,26 @@
         "maxLength": 2000,
         "name": "costEffect",
         "type": "string"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "onboarding": [
@@ -224,6 +299,16 @@
         "maxLength": 4000,
         "name": "openQuestions",
         "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "pathCheck",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "missingSkills",
+        "type": "string-list"
       }
     ],
     "qa": [
@@ -241,6 +326,31 @@
         "maxLength": 8000,
         "name": "defects",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "verified",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "verifiedAgainstMock",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "notRunCriteria",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 300,
+        "name": "changeRecord",
+        "type": "string"
       }
     ],
     "requirements": [
@@ -285,6 +395,16 @@
         "maxLength": 2000,
         "name": "notRun",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "owasp",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "test-plan": [
@@ -307,12 +427,18 @@
         "maxLength": 2000,
         "name": "files",
         "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "baseline",
+        "type": "string"
       }
     ]
   },
   "hooks": true,
   "ignoredPaths": [
     ".engram/**",
+    ".docs-cache/**",
     "coverage/**",
     "test-results/**",
     ".pytest_cache/**",
@@ -321,10 +447,15 @@
   "maxFixCycles": 3,
   "maxRetries": 1,
   "minHostVersion": "2.1.323",
+  "models": {
+    "cap": "opus",
+    "floor": "sonnet"
+  },
   "neverStore": [],
   "pack": "enterprise-software-engineering-team",
   "roles": {
     "dum-e": {
+      "modelStep": 1,
       "writePaths": [
         "infra/**",
         "terraform/**",
@@ -335,15 +466,20 @@
         ".github/workflows/**",
         "Dockerfile",
         "docker-compose.yml",
+        ".gitignore",
+        ".editorconfig",
+        ".dockerignore",
         "docs/deployment/**"
       ]
     },
     "edith": {
+      "modelStep": 0,
       "writePaths": [
         "docs/security/**"
       ]
     },
     "friday": {
+      "modelStep": 1,
       "writePaths": [
         "frontend/**",
         "web/**",
@@ -356,11 +492,14 @@
       ]
     },
     "griot": {
+      "modelStep": 1,
       "writePaths": [
-        "docs/requirements/**"
+        "docs/brd/**",
+        "docs/prd/**"
       ]
     },
     "herbie": {
+      "modelStep": 1,
       "writePaths": [
         "backend/**",
         "server/**",
@@ -371,22 +510,35 @@
         "migrations/**",
         "prisma/**",
         "alembic/**",
-        "tests/**"
+        "tests/unit/**",
+        "tests/integration/**"
       ]
     },
     "jocasta": {
+      "modelStep": 0,
       "writePaths": [
         "docs/database/**"
       ]
     },
     "karen": {
+      "modelStep": 0,
       "writePaths": [
-        "docs/qa/**"
+        "e2e/**",
+        "tests/e2e/**",
+        "playwright/**",
+        "cypress/**",
+        "tests/api/**",
+        "docs/test/**",
+        "docs/changes/**",
+        "docs/INDEX.md"
       ]
     },
     "vision": {
+      "modelStep": 0,
       "writePaths": [
-        "docs/agent-context/**",
+        "CLAUDE.local.md",
+        "docs/tdd/**",
+        "docs/lld/**",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -477,6 +629,7 @@
       ],
       "gateAfter": "plan",
       "id": "test-plan",
+      "optional": true,
       "reads": [
         "requirements",
         "design",

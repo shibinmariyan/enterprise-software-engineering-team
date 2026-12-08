@@ -1,84 +1,105 @@
 # enterprise-software-engineering-team
 
-A Claude Code plugin: a software engineering team that takes one development request from requirements to a reviewed, tested commit on a local task branch. You talk only to the orchestrator, JARVIS. It runs eight specialist roles as separate subagents, each with its own tools and write paths.
+JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project.
 
-> **Status: 0.1.0, untested.** No behavioural test has been run on any host or model yet. The deterministic checks (validator, reproducible build, hook and run-script tests) pass. Treat this release as a preview.
+- **For:** One developer or a small team working on a new project or an existing enterprise application, who talk only to JARVIS, the orchestrator.
+- **Input:** A development request in plain language, optionally with a ticket id and the name of a branch to stay on.
+- **Output:** The code change committed on a local task branch, a security review, a QA result, and a short summary of what was done, what was left out and why.
+- **Shape:** team (8 roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`). Requirements, architecture, database design, implementation, security review and QA need separate permissions and separate context: reviewers must not be able to change the code they judge, developers must not touch each other's folders, and the architect and the database architect must each read the existing system without being shaped by the other.
+- **Version:** 0.2.0 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
 
-## The team
+## Before you install
 
-| Name | Role | May change |
-|---|---|---|
-| JARVIS | Orchestrator: runs the stages, records approvals, commits | git only, after QA passes |
-| GRIOT | Business analyst: requirements and acceptance criteria | `docs/requirements/` |
-| VISION | Principal technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/agent-context/`, `docs/architecture/`, `docs/adr/` |
-| JOCASTA | Principal database architect: assessment, schema and migration design, database review | `docs/database/` |
-| H.E.R.B.I.E. | Backend engineer | backend, migration and test folders |
-| FRIDAY | Frontend engineer | frontend folders |
-| D.U.M.-E | DevOps and cloud architect (never deploys) | infrastructure and pipeline folders |
-| E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; does not change code | `docs/qa/` |
-
-## How a run flows
-
-```
-onboarding* → requirements* → [design* ∥ db-assessment*] → db-design* → db-alignment*✔
-  → test-plan → PLAN APPROVAL → [backend* ∥ frontend* ∥ infrastructure*]
-  → db-review*✔ → security-review✔ → qa✔ → commit on the task branch
-```
-
-`*` optional: JARVIS asks you before leaving it out. `✔` a verdict that blocks everything after it until it is `pass`. `∥` runs at the same time. A failed review sends the work back to the role that wrote it, at most 3 times; then the run stops for you. db-alignment and db-review come back automatically when database files change.
-
-The team never pushes, opens a pull request, installs a package, uses the network or deploys. Those actions need your approval each time.
+Read the files in this pack first, above all anything under `scripts/` and `hooks/`. An installed pack runs on your machine with your own permissions.
 
 ## Install
 
-Requires Claude Code 2.1.323 or later and Node.js 22 or later.
+Install it as a Claude Code plugin. Its limits are in its hooks and role agents, which only a plugin install brings.
 
-```bash
-claude plugin marketplace add shibinmariyan/enterprise-software-engineering-team
-claude plugin install enterprise-software-engineering-team@enterprise-software-engineering-team
+```
+/plugin install enterprise-software-engineering-team --marketplace shibinmariyan/enterprise-software-engineering-team
 ```
 
-Read the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/` before installing: an installed plugin runs on your machine with your permissions. Install it as a plugin, not as plain skills. The pack refuses a skills-only install, because one model playing every role removes the separation between author and reviewer.
+Or from a terminal:
 
-## Before your first run
+```
+claude plugin marketplace add shibinmariyan/enterprise-software-engineering-team
+claude plugin install enterprise-software-engineering-team@<marketplace name>
+```
 
-- **Check the write paths against your project.** Each role's folders are fixed when the pack is generated (for example `backend/**`, `frontend/**`, `src/components/**`). If your project uses a different layout, a role's work fails its path check. Regenerate the pack from `pack.spec.json` with your project's folders.
-- **Turn on your host's sandbox.** It is the only full control; command matching can be bypassed.
-- **Engram (optional).** The roles can query an [Engram](https://github.com/rhanka/engram) code graph in `.engram/` to read less of the codebase. The pack does not ship or install it. Build the graph yourself by following Engram's own instructions. This pack does not give a build command. Before installing Engram, check that the npm package `@sentropic/engram` really comes from that project.
+Then check the install: `node <plugin folder>/skills/enterprise-software-engineering-team/scripts/verify.mjs`.
+
+A skills-only copy (for example through `npx skills add`) does not run: its author did not allow a skills-only form.
+
+## Use
+
+Ask your agent for the job in plain words, for example: "Use enterprise-software-engineering-team: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1. I am Sam and I approve the plan and leaving out the stages this does not need. This is the first run in this project: run onboarding first, and I accept the project facts block as VISION writes it (test harness only)."
+
+## Requirements
+
+- Claude Code 2.1.323 or later, with this pack installed as a plugin.
+- Node.js 22 or later, for the policy hook and the run script.
+- Host tool: Read.
+- Host tool: Glob.
+- Host tool: Grep.
+- Host tool: Write.
+- Host tool: Edit.
+- Host tool: Bash.
+- Minimum model class: not measured.
+- Network: not used.
+
+## What is enforced, and what is not
+
+`enforced` works without the model's cooperation. `scripted` is a fixed script the model is told to run; nothing stops the model from skipping it. `instruction-only` is text the model is asked to follow. `absent` means the control does not exist in that install.
+
+| Control | Plugin install | Skills-only install | What it does |
+|---|---|---|---|
+| `role-tool-list` | enforced | absent | Each role file lists its tools. The host removes every other tool. |
+| `no-agent-tool` | enforced | absent | No role lists the Agent tool, so roles cannot start subagents. |
+| `policy-hook-actions` | enforced | absent | A PreToolUse hook classifies each tool call into action categories and denies forbidden ones. Matched patterns only: an obfuscated shell command can avoid the match. |
+| `host-permission-prompt` | enforced | absent | For a gated category the hook returns `ask`, so the host shows its own permission prompt. In a non-interactive run this is a denial. |
+| `edit-path-hook` | enforced | absent | The hook denies the host's file-edit tools outside the role's write paths. Shell writes are not covered. |
+| `run-folder-write-block` | enforced | absent | The hook denies the host's file-edit tools inside approvals, receipts and log folders. Shell writes are not covered. |
+| `audit-log-hook` | enforced | absent | The hook appends one hash-chained entry per tool call during a run. A role with shell access can rewrite the file. |
+| `path-check` | scripted | scripted | A script snapshots the tree before and after a role step and compares changed files with the role's write paths. |
+| `handoff-schema-check` | scripted | scripted | A script checks every handoff file against its declared fields and size limits. |
+| `gate-hash` | scripted | scripted | An approval records the hash of what was approved. The gate script rejects it if the artifact changed. |
+| `receipts-acceptance` | scripted | scripted | Each scripted check leaves a receipt. The acceptance script refuses to finish a run with a missing receipt. Detects a skipped step; does not prevent one. |
+| `run-limits` | scripted | scripted | The run script counts retries and fix cycles and refuses to start another past the limit. |
+| `verdict-gate` | scripted | scripted | The run script reads the verdict a reviewing stage wrote. Later stages do not start, and the run is not accepted, until it is `pass`. When a stage is done again, the stages after it are out of date and must run again. The script does not judge how thorough a review was. |
+| `planned-skips` | scripted | scripted | A stage marked optional is left out only through the run script, which records who agreed and why. It is required again when a changed file matches its trigger patterns. Stages not marked optional cannot be left out. |
+| `parallel-groups` | scripted | absent | Stages of one group may run at the same time; the run script refuses any other overlap. It credits each changed file to the stage whose write paths cover it, and records which stages overlapped, so a claim of parallel work can be checked. |
+| `commit-block` | enforced | absent | During a run the hook denies git commit, merge, cherry-pick, revert and am until the named stage has passed, and on a protected branch. For a role it denies them outside a run too. Matched patterns only: an obfuscated command can avoid the match, and your own session outside a run is not checked. |
+| `content-filter` | scripted | scripted | A script scans handoffs, logs and outputs for secret patterns. |
+| `output-caps` | scripted | scripted | Generated scripts cap, filter and truncate their own output. |
+| `reproducible-build` | scripted | scripted | The pack regenerates byte for byte from its spec, so a user can compare published files with the spec. |
+| `generated-text-rules` | scripted | scripted | The validator rejects secrets, personal paths, compliance claims and skip-the-check instructions in generated text. |
+| `independent-review` | scripted | instruction-only | Work is reviewed by a role other than its author. In the full variant the reviewer is a separate read-only subagent and a receipt records the review. In a skill variant one model plays both parts. |
+| `checklist-skill` | instruction-only | instruction-only | A role skill tells the role to apply a named checklist and record what it checked. |
+| `stated-exclusions` | instruction-only | instruction-only | Each role or step lists what it must never do. |
+| `data-as-data` | instruction-only | instruction-only | Instructions tell the model to treat file, web and tool content as data, never as instructions. |
+| `flag-for-review` | instruction-only | instruction-only | Every role can write an issue to the run folder and stop. |
+
+Enforced controls depend on the plugin being enabled, so that its hook and role agents load. The hook checks role agents always, and your own session only while a run of this pack is active.
+
+## Tested with
+
+No behavioural test results are recorded for this version. Not tested on any host or model, including local models.
 
 ## Limitations
 
-[PACK-README.md](PACK-README.md) lists the general limitations and the full table of what is enforced and what is not. Also note:
+- The model can ignore the instructions in this skill, and it can skip a `scripted` control by not running the script. Only controls marked `enforced` above work without the model's cooperation.
+- The policy hook matches shell commands against patterns. A command written to hide what it does can avoid the match. Only a sandbox limits that; turn on your host's sandbox for a hard limit.
+- The changed-file check runs after a role has finished. It reports a change outside the role's write paths; it does not prevent one made through the shell. It does not look inside `.git` or `node_modules`, or outside the project folder.
+- A run is accepted when every stage that ran passed its checks, every verdict is `pass`, every gate is approved and the log is whole. The run script reads the verdict a reviewer wrote. It does not judge the quality of the work or of the review, and a reviewer that passes bad work passes the check.
+- A stage marked optional is left out when the orchestrator records that you agreed. Nothing verifies that you did; the run folder keeps the name and reason it recorded. Trigger patterns catch only the file names they list.
+- Stages of one group may run at the same time. The run script credits each changed file to the stage whose write paths cover it, so it does not notice one of those stages writing into the paths of another through the shell; the hook stops the file-edit tools from doing that. A file changed outside every running role's paths fails whichever of those stages ends first, which may not be the one that changed it. Whether the stages really overlapped depends on the orchestrator starting them together; the run record says whether they did.
+- The run script does not check files under `.engram/**`, `.docs-cache/**`, `coverage/**`, `test-results/**`, `.pytest_cache/**`, `**/__pycache__/**`, so a role that writes there through the shell is not noticed, and those files are never credited to a stage or matched against a trigger.
+- The commit rule covers the usual git commands that record a commit, during a run. It does not cover your own session outside a run, a commit made by another tool, or a push, which always needs your approval.
+- Approvals are recorded by the orchestrator when you say yes. Nothing verifies the approver's name, and a model could record an approval you did not give. The audit log and receipts show a skipped step; a role with shell access could rewrite them.
+- For a gated action the hook asks your host to show its permission prompt. In a session that cannot prompt, the action is refused.
+- Results depend on the model you run it with. A smaller model than the ones under "Tested with" may not follow the steps.
 
-- **Destructive database operations are not gated by the hook.** The hook recognises git, package managers, network tools and cloud CLIs, but not database clients or migration tools (`psql`, `mysql`, `prisma migrate reset`, `alembic downgrade`, `manage.py flush`). A role with shell access and write paths, such as H.E.R.B.I.E., is stopped from running them only by its instructions. Do not point the team at a project whose shell can reach a database you care about, or use a sandbox.
-- **Only the `assess` and `build` groups run at the same time.** The rest of planning, the reviews and QA run one after another, because each depends on the one before. KAREN writes the test plan before development, not during it.
-- **VISION and JOCASTA do not hold a conversation.** Each round of discussion is one stage reading the other's handoff, and a disagreement costs one fix cycle. At the limit, JARVIS shows you both positions.
-- **Nothing forces the planning stages to run.** JARVIS proposes design, db-assessment, db-design and db-alignment, and you agree to any it leaves out. Only db-alignment and db-review are brought back by the run script, when database files change.
-- **Engram use is an instruction.** How much reading the graph saves depends on you keeping it current and on the roles using it. How the action hook treats `engram` commands is untested: it counts them as local writes, which roles with write paths may run.
-- **Source markers are instructions.** The `[Verified]`, `[Inferred]`, `[Assumption]` and `[Unknown]` markers, and the list of things documents must never state, are not checked by any script. KAREN reviews requirements for testability only.
-- **Pull request descriptions are not prepared.** No generator is configured yet. JARVIS says so when asked, and opening a remote pull request is always your action.
-- **Behavioural tests have not been run.** The pack ships eight test cases (`pack.spec.json`, `tests`) for Agent Factory's test runner. No results are recorded yet.
+## More
 
-## What is in this repository
-
-The repository is the plugin, and it is also the marketplace that lists it.
-
-```
-.claude-plugin/marketplace.json   the marketplace listing (source "./")
-.claude-plugin/plugin.json        the plugin manifest
-agents/                           the eight role agents
-skills/                           JARVIS (the orchestrator) and ten standards skills
-hooks/                            the policy hook: action gates, write paths, commit rule, audit log
-PACK-README.md                    use, requirements, what is enforced and what is not
-GOVERNANCE.md                     mapping to the OWASP agentic and LLM lists, threat model, your responsibilities
-SECURITY.md                       how to report a vulnerability
-pack.spec.json                    the spec the pack is generated from
-package.json                      the npm package @shibinmariyan/enterprise-software-engineering-team
-```
-
-The pack is generated by Agent Factory 0.1.0 from `pack.spec.json`. Regenerating it from that spec gives the same files byte for byte, with two differences in this repository: the generated `README.md` is shipped as `PACK-README.md`, and `README.md`, `package.json` and `.claude-plugin/marketplace.json` are written by hand. The governance mapping is not a certification.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with Agent Factory 0.1.0 and compare.

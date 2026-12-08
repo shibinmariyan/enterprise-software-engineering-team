@@ -14,7 +14,7 @@ Reviews a code change for security weaknesses using the factory's ASVS, OWASP To
 ## Procedure
 
 1. The project's own conventions come first, including its security configuration.
-2. Check every changed file for injection, XSS, CSRF, broken authentication and authorization, missing input validation, insecure configuration and sensitive data exposure.
+2. Check every changed file against each of the ten OWASP Top 10:2025 categories in the secure-coding skill, and against CSRF and XSS by name; give one line for each category.
 3. Search the change for secrets, keys, tokens and connection strings.
 4. List new or changed dependencies, and mark dependency scanning and DAST as not run when they need the network.
 5. Record which checklist items you checked, and give each finding a severity, file and line, owner and fix.

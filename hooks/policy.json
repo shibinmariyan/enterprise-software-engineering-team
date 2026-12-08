@@ -26,6 +26,9 @@
         ".github/workflows/**",
         "Dockerfile",
         "docker-compose.yml",
+        ".gitignore",
+        ".editorconfig",
+        ".dockerignore",
         "docs/deployment/**"
       ]
     },
@@ -93,7 +96,8 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/requirements/**"
+        "docs/brd/**",
+        "docs/prd/**"
       ]
     },
     "herbie": {
@@ -122,7 +126,8 @@
         "migrations/**",
         "prisma/**",
         "alembic/**",
-        "tests/**"
+        "tests/unit/**",
+        "tests/integration/**"
       ]
     },
     "jocasta": {
@@ -162,7 +167,14 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/qa/**"
+        "e2e/**",
+        "tests/e2e/**",
+        "playwright/**",
+        "cypress/**",
+        "tests/api/**",
+        "docs/test/**",
+        "docs/changes/**",
+        "docs/INDEX.md"
       ]
     },
     "orchestrator": {
@@ -200,7 +212,9 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/agent-context/**",
+        "CLAUDE.local.md",
+        "docs/tdd/**",
+        "docs/lld/**",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -352,6 +366,7 @@
     "(^|/)\\.claude-plugin/",
     "(^|/)hooks/hooks\\.json$",
     "^\\.git/",
+    "(^|/)CLAUDE\\.md$",
     "(^|/)\\.(bashrc|zshrc|profile)$"
   ],
   "secretPaths": [
