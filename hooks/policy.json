@@ -2,6 +2,7 @@
   "callers": {
     "dum-e": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -24,13 +25,20 @@
         "deploy/**",
         "docker/**",
         ".github/workflows/**",
+        "Jenkinsfile",
+        ".azure-pipelines/**",
+        "azure-pipelines.yml",
         "Dockerfile",
         "docker-compose.yml",
+        ".gitignore",
+        ".editorconfig",
+        ".dockerignore",
         "docs/deployment/**"
       ]
     },
     "edith": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -51,6 +59,7 @@
     },
     "friday": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -78,6 +87,7 @@
     },
     "griot": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -93,11 +103,13 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/requirements/**"
+        "docs/brd/**",
+        "docs/prd/**"
       ]
     },
     "herbie": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -122,11 +134,13 @@
         "migrations/**",
         "prisma/**",
         "alembic/**",
-        "tests/**"
+        "tests/unit/**",
+        "tests/integration/**"
       ]
     },
     "jocasta": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -147,6 +161,7 @@
     },
     "karen": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -162,11 +177,19 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/qa/**"
+        "e2e/**",
+        "tests/e2e/**",
+        "playwright/**",
+        "cypress/**",
+        "tests/api/**",
+        "docs/test/**",
+        "docs/changes/**",
+        "docs/INDEX.md"
       ]
     },
     "orchestrator": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -185,6 +208,7 @@
     },
     "vision": {
       "levels": {
+        "database": "gated",
         "delete-outside-scope": "gated",
         "deploy": "gated",
         "local-write": "allowed",
@@ -200,7 +224,8 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "docs/agent-context/**",
+        "docs/tdd/**",
+        "docs/lld/**",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -208,12 +233,69 @@
   },
   "commit": {
     "after": "qa",
+    "branchHint": "`feature/<ticket-id>-<short-name>`, `bugfix/<ticket-id>-<short-name>` or `hotfix/<ticket-id>-<short-name>`",
+    "branchPattern": "^(feature|bugfix|hotfix)/[A-Za-z0-9][A-Za-z0-9._-]*$",
     "protectedBranches": [
       "main",
       "master"
     ]
   },
   "forbiddenPaths": [],
+  "handoffs": {
+    "backend": {
+      "role": "herbie",
+      "writes": "backend"
+    },
+    "db-alignment": {
+      "role": "vision",
+      "writes": "db-alignment"
+    },
+    "db-assessment": {
+      "role": "jocasta",
+      "writes": "db-assessment"
+    },
+    "db-design": {
+      "role": "jocasta",
+      "writes": "db-design"
+    },
+    "db-review": {
+      "role": "jocasta",
+      "writes": "db-review"
+    },
+    "design": {
+      "role": "vision",
+      "writes": "design"
+    },
+    "frontend": {
+      "role": "friday",
+      "writes": "frontend"
+    },
+    "infrastructure": {
+      "role": "dum-e",
+      "writes": "infrastructure"
+    },
+    "onboarding": {
+      "role": "vision",
+      "writes": "onboarding"
+    },
+    "qa": {
+      "role": "karen",
+      "writes": "qa"
+    },
+    "requirements": {
+      "role": "griot",
+      "writes": "requirements"
+    },
+    "security-review": {
+      "role": "edith",
+      "writes": "security-review"
+    },
+    "test-plan": {
+      "role": "karen",
+      "writes": "test-plan"
+    }
+  },
+  "models": true,
   "opaque": [
     "^(eval|source|\\.)\\s",
     "^\\$",
@@ -244,7 +326,7 @@
     },
     {
       "category": "secret-access",
-      "pattern": "(^|[\\s/=])(\\.env(\\.[\\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key)|\\.netrc|\\.npmrc|\\.pypirc|credentials(\\.json)?)(\\s|$)"
+      "pattern": "(^|[\\s/=:])(\\.env(\\.[\\w.-]+)?|\\.envrc|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key|keystore|jks|ppk|kdbx|crt|cer|der|tfvars|tfstate)(\\.backup)?|\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.htpasswd|\\.vault-token|[\\w.-]*credentials(\\.(json|ya?ml|toml|ini|txt|csv|xml|properties))?|[\\w.-]*secrets?(\\.[\\w-]+)*\\.(json|ya?ml|toml|env|txt|ini|properties)|service[-_]?account[\\w.-]*\\.json|kubeconfig)(\\s|$)"
     },
     {
       "category": "secret-access",
@@ -252,11 +334,43 @@
     },
     {
       "category": "secret-access",
-      "pattern": "^(printenv|env|set)\\s*$"
+      "pattern": "^(printenv|env|set|export|declare\\s+-x)\\s*$"
     },
     {
       "category": "secret-access",
       "pattern": "^(security\\s+find-|secret-tool|pass\\s|op\\s|vault\\s)"
+    },
+    {
+      "category": "secret-access",
+      "pattern": "(^|[\\s/=:~}])\\.claude(/|\\s|$)"
+    },
+    {
+      "category": "secret-access",
+      "pattern": "\\$\\{?\\w*(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL|DATABASE_URL|DB_URL|CONNECTION_STRING)\\w*"
+    },
+    {
+      "category": "database",
+      "pattern": "^(psql|pgcli|pg_dump|pg_dumpall|pg_restore|createdb|dropdb|createuser|dropuser|mysql|mysqldump|mysqladmin|mycli|mariadb|mariadb-dump|mongo|mongosh|mongodump|mongorestore|mongoexport|mongoimport|redis-cli|sqlite3|litecli|sqlcmd|bcp|sqlplus|cqlsh|clickhouse-client|duckdb|influx|cockroach|usql|dbmate|flyway|liquibase)\\b"
+    },
+    {
+      "category": "database",
+      "pattern": "\\b(prisma\\s+(migrate|db)|knex\\s+(migrate|seed)|typeorm\\s+(migration|schema)|sequelize(-cli)?\\s+db:|drizzle-kit\\s+(push|migrate|drop)|alembic\\s+(upgrade|downgrade|stamp)|goose\\s+(up|down|redo|reset)|diesel\\s+(migration|database)|sqlx\\s+(migrate|database)|atlas\\s+(migrate|schema)\\s+apply|artisan\\s+(migrate|db:)|doctrine:(migrations|schema|database))"
+    },
+    {
+      "category": "database",
+      "pattern": "\\bmanage\\.py\\s+(migrate|flush|dbshell|loaddata|dumpdata|sqlflush|createsuperuser)\\b"
+    },
+    {
+      "category": "database",
+      "pattern": "\\b(rails|rake)\\s+db:"
+    },
+    {
+      "category": "database",
+      "pattern": "^(npm|pnpm|yarn|bun)\\s+(run\\s+)?(\\S*(migrat|seed|prisma)\\S*|(\\S*[:_-])?db([:_-]\\S*)?)(\\s|$)"
+    },
+    {
+      "category": "database",
+      "pattern": "^(docker|podman)\\s+(compose\\s+)?(exec|run)\\b.*\\b(psql|mysql|mariadb|mongosh|mongo|redis-cli|sqlite3|pg_dump|pg_restore|dropdb)\\b"
     },
     {
       "category": "publish",
@@ -348,14 +462,15 @@
     }
   ],
   "protectedPaths": [
-    "^\\.claude/",
     "(^|/)\\.claude-plugin/",
     "(^|/)hooks/hooks\\.json$",
     "^\\.git/",
-    "(^|/)\\.(bashrc|zshrc|profile)$"
+    "(^|/)\\.(bashrc|zshrc|profile)$",
+    "(^|/)\\.claude/",
+    "(^|/)CLAUDE(\\.local)?\\.md$"
   ],
   "secretPaths": [
-    "(^|[\\s/])(\\.env(\\.[\\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key)|\\.netrc|\\.npmrc|\\.pypirc|credentials(\\.json)?)$",
+    "(^|[\\s/])(\\.env(\\.[\\w.-]+)?|\\.envrc|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key|keystore|jks|ppk|kdbx|crt|cer|der|tfvars|tfstate)(\\.backup)?|\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.htpasswd|\\.vault-token|[\\w.-]*credentials(\\.(json|ya?ml|toml|ini|txt|csv|xml|properties))?|[\\w.-]*secrets?(\\.[\\w-]+)*\\.(json|ya?ml|toml|env|txt|ini|properties)|service[-_]?account[\\w.-]*\\.json|kubeconfig)$",
     "(\\.ssh(/|\\s|$)|\\.aws(/|\\s|$)|\\.gnupg(/|\\s|$)|\\.kube/config|\\.docker/config\\.json|\\.config/gcloud)"
   ],
   "tools": {}

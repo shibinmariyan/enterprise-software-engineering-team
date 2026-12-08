@@ -1,14 +1,44 @@
 {
   "name": "enterprise-software-engineering-team",
   "owner": {
-    "name": "enterprise-software-engineering-team maintainers"
+    "name": "enterprise-software-engineering-team maintainers",
+    "url": "https://github.com/shibinmariyan/enterprise-software-engineering-team"
   },
+  "description": "A nine-member software engineering team for Claude Code: one request goes from requirements to a security-reviewed, tested commit on a local task branch.",
   "plugins": [
     {
       "name": "enterprise-software-engineering-team",
       "source": "./",
-      "description": "JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project."
+      "description": "JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project.",
+      "category": "development",
+      "tags": [
+        "agents",
+        "team",
+        "code-review",
+        "security-review",
+        "qa"
+      ],
+      "keywords": [
+        "claude-code",
+        "claude-code-plugin",
+        "agents",
+        "subagents",
+        "software-engineering",
+        "code-review",
+        "security-review",
+        "qa",
+        "architecture",
+        "database",
+        "multi-agent",
+        "orchestrator",
+        "owasp",
+        "devsecops",
+        "sdlc",
+        "human-in-the-loop"
+      ],
+      "homepage": "https://github.com/shibinmariyan/enterprise-software-engineering-team#readme",
+      "repository": "https://github.com/shibinmariyan/enterprise-software-engineering-team",
+      "license": "MIT"
     }
-  ],
-  "description": "A nine-member software engineering team for Claude Code, from requirement to a reviewed, tested local commit."
+  ]
 }

@@ -17,6 +17,10 @@ Writes a test strategy and test cases from requirements and checks requirements 
 2. Write at least one test case per acceptance criterion, plus its edge cases.
 3. Run the project's test commands yourself and record each command and result.
 4. Report each defect with steps to reproduce, expected and actual result, and the responsible role.
+5. One automated test for each acceptance criterion, named with the criterion's id. A criterion with no test is a defect, reported as one.
+6. When no PRD was written, write the acceptance criteria into the test document from the request's own expected result, each with an id, for the user to confirm at the plan approval.
+7. For a bug fix, confirm the regression test fails without the fix and passes with it; if you cannot, report it as not verified. On a new project record `no baseline, new project`; every check must then pass outright.
+8. For every action also cover an empty result and the first and last page of a list. No fixed waits: wait for a condition. Follow the project's existing test structure, fixtures and selectors.
 
 ## Checks before you finish
 

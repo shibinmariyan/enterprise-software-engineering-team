@@ -17,6 +17,8 @@ Designs a technical approach that fits the existing system: components, integrat
 2. Write the API contract as a list of endpoints or interfaces, each with method, path or name, input, output and errors.
 3. Write each ADR draft as one row: decision, options considered, choice, rationale, requirement id.
 4. State database requirements as data, readers and writers, volume, consistency and availability; never as tables.
+5. Say how each database connects to the application's components and services: which component reads and writes what, and through which layer.
+6. For a modification, list every caller of what changes. Mark a conflict between two sources `[Contradiction: <source> against <source>]`; it is also an open question.
 
 ## Checks before you finish
 

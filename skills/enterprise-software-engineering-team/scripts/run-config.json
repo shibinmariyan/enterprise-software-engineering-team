@@ -1,10 +1,11 @@
 {
+  "commits": true,
   "forbiddenPaths": [],
   "gates": {
     "plan": {
       "approvals": 1,
       "artifact": "handoffs/test-plan.json",
-      "shows": "The requirements, the questions the team answered with their evidence, the questions still open, each ADR and database decision draft with its recommendation, VISION's and JOCASTA's database recommendations under their own names, the test plan, and every stage left out with its reason."
+      "shows": "Each role's short reply and the paths of its documents. In full, from the handoff files: open questions; questions the team settled, as \"resolved by <role>, evidence <file>\"; each ADR and database decision draft with its recommendation, VISION's and JOCASTA's under their own names; the acceptance criteria and baseline. Every stage and document left out, with its reason."
     }
   },
   "handoffs": {
@@ -33,9 +34,34 @@
         "maxLength": 3000,
         "name": "criteriaDone",
         "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "db-alignment": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 10,
         "name": "verdict",
@@ -48,6 +74,11 @@
       }
     ],
     "db-assessment": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 8000,
         "name": "tables",
@@ -70,6 +101,11 @@
       }
     ],
     "db-design": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 8000,
         "name": "design",
@@ -103,6 +139,11 @@
     ],
     "db-review": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 10,
         "name": "verdict",
         "type": "string"
@@ -114,6 +155,11 @@
       }
     ],
     "design": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 6000,
         "name": "approach",
@@ -153,6 +199,21 @@
         "maxLength": 2000,
         "name": "files",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "affected",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 12000,
+        "name": "taskList",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "documents",
+        "type": "string-list"
       }
     ],
     "frontend": [
@@ -174,6 +235,26 @@
       {
         "maxLength": 3000,
         "name": "criteriaDone",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
         "type": "string-list"
       }
     ],
@@ -202,9 +283,34 @@
         "maxLength": 2000,
         "name": "costEffect",
         "type": "string"
+      },
+      {
+        "maxLength": 2000,
+        "name": "deviations",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "localChoices",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notRun",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "onboarding": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 200,
         "name": "contextFile",
@@ -224,9 +330,24 @@
         "maxLength": 4000,
         "name": "openQuestions",
         "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "pathCheck",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "missingSkills",
+        "type": "string-list"
       }
     ],
     "qa": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 10,
         "name": "verdict",
@@ -241,9 +362,39 @@
         "maxLength": 8000,
         "name": "defects",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "verified",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "verifiedAgainstMock",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "notRunCriteria",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 300,
+        "name": "changeRecord",
+        "type": "string"
       }
     ],
     "requirements": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 12000,
         "name": "requirements",
@@ -267,6 +418,11 @@
     ],
     "security-review": [
       {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
+      {
         "maxLength": 10,
         "name": "verdict",
         "type": "string"
@@ -285,9 +441,24 @@
         "maxLength": 2000,
         "name": "notRun",
         "type": "string-list"
+      },
+      {
+        "maxLength": 4000,
+        "name": "owasp",
+        "type": "string-list"
+      },
+      {
+        "maxLength": 2000,
+        "name": "notVerified",
+        "type": "string-list"
       }
     ],
     "test-plan": [
+      {
+        "maxLength": 8000,
+        "name": "changed",
+        "type": "string-list"
+      },
       {
         "maxLength": 4000,
         "name": "strategy",
@@ -307,12 +478,18 @@
         "maxLength": 2000,
         "name": "files",
         "type": "string-list"
+      },
+      {
+        "maxLength": 3000,
+        "name": "baseline",
+        "type": "string"
       }
     ]
   },
   "hooks": true,
   "ignoredPaths": [
     ".engram/**",
+    ".docs-cache/**",
     "coverage/**",
     "test-results/**",
     ".pytest_cache/**",
@@ -321,10 +498,17 @@
   "maxFixCycles": 3,
   "maxRetries": 1,
   "minHostVersion": "2.1.323",
+  "models": {
+    "cap": "opus",
+    "floor": "sonnet"
+  },
   "neverStore": [],
   "pack": "enterprise-software-engineering-team",
+  "replyLimit": 2000,
+  "roleHandoffs": true,
   "roles": {
     "dum-e": {
+      "modelStep": 1,
       "writePaths": [
         "infra/**",
         "terraform/**",
@@ -333,17 +517,25 @@
         "deploy/**",
         "docker/**",
         ".github/workflows/**",
+        "Jenkinsfile",
+        ".azure-pipelines/**",
+        "azure-pipelines.yml",
         "Dockerfile",
         "docker-compose.yml",
+        ".gitignore",
+        ".editorconfig",
+        ".dockerignore",
         "docs/deployment/**"
       ]
     },
     "edith": {
+      "modelStep": 0,
       "writePaths": [
         "docs/security/**"
       ]
     },
     "friday": {
+      "modelStep": 1,
       "writePaths": [
         "frontend/**",
         "web/**",
@@ -356,11 +548,14 @@
       ]
     },
     "griot": {
+      "modelStep": 1,
       "writePaths": [
-        "docs/requirements/**"
+        "docs/brd/**",
+        "docs/prd/**"
       ]
     },
     "herbie": {
+      "modelStep": 1,
       "writePaths": [
         "backend/**",
         "server/**",
@@ -371,22 +566,34 @@
         "migrations/**",
         "prisma/**",
         "alembic/**",
-        "tests/**"
+        "tests/unit/**",
+        "tests/integration/**"
       ]
     },
     "jocasta": {
+      "modelStep": 0,
       "writePaths": [
         "docs/database/**"
       ]
     },
     "karen": {
+      "modelStep": 0,
       "writePaths": [
-        "docs/qa/**"
+        "e2e/**",
+        "tests/e2e/**",
+        "playwright/**",
+        "cypress/**",
+        "tests/api/**",
+        "docs/test/**",
+        "docs/changes/**",
+        "docs/INDEX.md"
       ]
     },
     "vision": {
+      "modelStep": 0,
       "writePaths": [
-        "docs/agent-context/**",
+        "docs/tdd/**",
+        "docs/lld/**",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -477,6 +684,7 @@
       ],
       "gateAfter": "plan",
       "id": "test-plan",
+      "optional": true,
       "reads": [
         "requirements",
         "design",

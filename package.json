@@ -1,6 +1,6 @@
 {
   "name": "@shibinmariyan/enterprise-software-engineering-team",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "A software engineering team plugin for Claude Code: requirements to a reviewed, tested local commit.",
   "license": "MIT",
   "repository": {
@@ -14,7 +14,12 @@
   "keywords": [
     "claude-code",
     "claude-code-plugin",
-    "agents"
+    "agents",
+    "subagents",
+    "software-engineering",
+    "code-review",
+    "security-review",
+    "qa"
   ],
   "files": [
     ".claude-plugin/plugin.json",
