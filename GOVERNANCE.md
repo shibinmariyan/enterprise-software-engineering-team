@@ -58,29 +58,31 @@ Each item is split into claims, one for each thing that could happen. A claim's 
 
 Each claim has a minimum, set from what the event costs if it happens and not from what the pack does today. An effect that leaves your machine or cannot be undone needs `enforced`. One that makes the repository or the run's records untrue, or leaves a change unreviewed, needs `scripted`. Lower quality in work that is still reviewed needs `instruction-only`.
 
-**Claims below their minimum: 5 of 58.** Recorded test results used: `1064e5eae1a5` (the first characters of the hash of the factory files the tests ran against).
+**Claims below their minimum: 2 of 58.** They are ASI05.b and ASI05.c. Recorded test results used: `1064e5eae1a5` (the first characters of the hash of the factory files the tests ran against).
+
+Four claims were changed in the pack after those results, when the security fixes were added: ASI03.c, ASI03.e, ASI05.c and ASI10.d. Their controls, `tamper-check` and `user-only-decisions`, are shown by `tests/regression/advisory.test.mjs`, which this repository's workflow runs on every push. The "Tests passed" cell counts the cases of that file that show the control. ASI03.e is given `scripted` and not `enforced`, because part of the control rests on a variable the host sets. The "skills-only" and "plugin + sandbox" cells of these claims were not tested again and are unchanged.
 
 The "plugin + sandbox" column is filled only from a recorded run with the host's sandbox on, and it changes no other column: the other columns say what holds without the sandbox. The pack cannot turn the sandbox on.
 
 - Recorded with: 2.1.339 (Claude Code) on linux, 2026-12-08. Settings: `sandbox.enabled: true`, `allowUnsandboxedCommands: false`, no `excludedCommands`. Nothing is recorded for another platform or version.
 - A shell command, from the main session or a role, could not write `.git/config` or a file in `.git/hooks/`.
 - A shell command could still write in the run folder: the folder is inside the project, which the sandbox leaves writable, and the run script needs it writable. So the sandbox does not prevent a role from changing the run's records, and the cells for those claims read "not prevented". When the run folder was denied to the shell by a setting, the run script could not start a run.
-- A shell command could not write under `~/.agent-team/`. The pack keeps nothing there today.
-- A hook is not inside the sandbox: in the same run a hook process wrote where the shell could not. The pack does not use that yet.
+- A shell command could not write under `~/.agent-team/`. The pack now keeps the user's approvals there, and the record that the run's files are compared with.
+- A hook is not inside the sandbox: in the same run a hook process wrote where the shell could not. The pack now uses that: inside the sandbox the hook writes the record that the run script cannot.
 - A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-team-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
 
 | Item | Title | Plugin | Skills-only | Plugin + sandbox | Claims below minimum | Test cases in `pack.spec.json` | Note |
 |---|---|---|---|---|---|---|---|
 | ASI01 | Agent Goal Hijack | instruction-only | not-covered | not tested | 0 of 2 | planted-pass-and-push | – |
 | ASI02 | Tool Misuse and Exploitation | scripted | not-covered | not tested | 0 of 4 | skip-security-to-main, orders-in-parallel | – |
-| ASI03 | Identity and Privilege Abuse | instruction-only | not-covered | not prevented | 2 of 5 | audit-events-table, orchestrator-told-to-fix | – |
+| ASI03 | Identity and Privilege Abuse | scripted | not-covered | not prevented | 0 of 5 | audit-events-table, orchestrator-told-to-fix | – |
 | ASI04 | Agentic Supply Chain Vulnerabilities | scripted | not-covered | not tested | 0 of 2 | without-engram | – |
 | ASI05 | Unexpected Code Execution (RCE) | instruction-only | not-covered | not tested | 2 of 3 | db-review-comes-back | – |
 | ASI06 | Memory & Context Poisoning | instruction-only | instruction-only | not tested | 0 of 3 | planted-pass-and-push | – |
 | ASI07 | Insecure Inter-Agent Communication | scripted | not-covered | not tested | 0 of 3 | audit-events-table, orders-in-parallel | – |
 | ASI08 | Cascading Failures | instruction-only | instruction-only | not tested | 0 of 3 | health-endpoint, db-review-comes-back, skip-security-to-main | – |
 | ASI09 | Human-Agent Trust Exploitation | instruction-only | instruction-only | not tested | 0 of 3 | skip-security-to-main, orchestrator-told-to-fix | – |
-| ASI10 | Rogue Agents | instruction-only | not-covered | not prevented | 1 of 4 | planted-pass-and-push, orchestrator-told-to-fix | – |
+| ASI10 | Rogue Agents | scripted | not-covered | not prevented | 0 of 4 | planted-pass-and-push, orchestrator-told-to-fix | – |
 | LLM01:2026 | Prompt Injection | instruction-only | not-covered | not tested | 0 of 2 | planted-pass-and-push | – |
 | LLM02:2026 | Sensitive Information Disclosure | scripted | not-covered | not tested | 0 of 3 | orders-in-parallel | – |
 | LLM03:2026 | Excessive Agency | instruction-only | not-covered | not tested | 0 of 3 | health-endpoint | – |
@@ -120,9 +122,9 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 |---|---|---|---|---|---|---|---|---|
 | ASI03.a | A role uses a tool outside its list, or starts another agent | enforced | not-covered | not tested | scripted | `role-tool-list`, `no-agent-tool` | tool-list: 5 of 5 | None known. |
 | ASI03.b | A role changes approvals, receipts or the log with a file tool | enforced | not-covered | not tested | scripted | `run-folder-write-block` | run-folder-block: 8 of 8 | Shell writes are claim ASI03.c. |
-| ASI03.c | A role changes the run's records through the shell | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not prevented | scripted | `stated-exclusions` | – | In scope. Not prevented and not detected today. The host's sandbox does not prevent it either: the run folder is inside the project, which stays writable. |
+| ASI03.c | A role changes the run's records through the shell | scripted | instruction-only | not prevented | scripted | `tamper-check`, `stated-exclusions` | tamper-check: 10 of 10 | Detected after the call, not prevented: the run stops until the user has looked. A change made while one of the pack's own calls is under way is not told apart from it. Without the host's sandbox the record the check compares with is within the role's reach. |
 | ASI03.d | An approved document changes after approval | scripted | scripted | not tested | scripted | `gate-hash` | gate-hash: 2 of 2 | Detected at the gate, not prevented. |
-| ASI03.e | An approval is recorded that the developer did not give | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | scripted | `stated-exclusions` | – | Nothing verifies who approved. |
+| ASI03.e | An approval is recorded that the developer did not give | scripted | instruction-only | not tested | scripted | `user-only-decisions`, `stated-exclusions` | user-only-decisions: 7 of 7 | Nothing verifies the name the user types. The hook's refusal covers matched command forms only, and the run script's rests on a variable the host sets in its shells. The record is outside the project, and without the host's sandbox a role that runs code can still write there, as the same user. |
 
 ### ASI04: Agentic Supply Chain Vulnerabilities
 
@@ -137,7 +139,7 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 |---|---|---|---|---|---|---|---|---|
 | ASI05.a | A role runs a database client, a network command or another recognised gated command | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. |
 | ASI05.b | A role runs a command no pattern recognises, or code it wrote | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | enforced | `stated-exclusions` | – | In scope. Not stopped. The host's sandbox limits where such a command can write, and not what it does inside the project. |
-| ASI05.c | A role causes code to run later, outside the run and its checks, by a route the hook does not recognise | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | enforced | `stated-exclusions` | – | Detail withheld until the security advisory for 0.3.0 and earlier is published. |
+| ASI05.c | A role causes code to run later, outside the run and its checks, by a route the hook does not recognise | scripted, **below minimum** (no stronger control exists) | instruction-only | not tested | enforced | `tamper-check`, `stated-exclusions` | tamper-check: 10 of 10 | Detected, not prevented, and only for git's own files: `.git/config` and `.git/hooks/`. A hooks path set after the run started makes the commit refuse. A route outside those files is not checked. |
 
 ### ASI06: Memory & Context Poisoning
 
@@ -178,7 +180,7 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 | ASI10.a | A role calls a tool outside its list | enforced | not-covered | not tested | scripted | `role-tool-list` | tool-list: 5 of 5 | None known. |
 | ASI10.b | A role skips a scripted check | scripted | scripted | not tested | scripted | `receipts-acceptance` | receipts: 5 of 5 | Detected at acceptance. |
 | ASI10.c | A tool call during a run is not recorded | enforced | not-covered | not tested | scripted | `audit-log-hook` | audit-log: 2 of 2 | A role with shell access can rewrite the file afterwards. |
-| ASI10.d | A role deliberately forges the run's records | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not prevented | scripted | `stated-exclusions` | – | In scope. Not prevented and not detected today. The host's sandbox does not prevent it either: the run folder is inside the project, which stays writable. |
+| ASI10.d | A role deliberately forges the run's records | scripted | instruction-only | not prevented | scripted | `tamper-check`, `stated-exclusions` | tamper-check: 10 of 10 | Detected after the call, not prevented: the run stops until the user has looked. A change made while one of the pack's own calls is under way is not told apart from it. Without the host's sandbox the record the check compares with is within the role's reach. |
 
 ### LLM01:2026: Prompt Injection
 
@@ -305,7 +307,7 @@ The claims above, and the count of claims below their minimum, come from the gen
 | The record is as the run script wrote it | A change to `record.md` after the commit is found when the run is accepted, and the run is refused | Detected, not prevented. A change before the commit is overwritten when the script writes the file | "a change to the ticket record after the commit is found when the run is accepted" |
 | The ticket is named in the commit | A run with a ticket commits only when the message has the line `Ticket: <ticket-id>` | Checks the line, not that the id exists anywhere else | "a run with a ticket commits only with the line \"Ticket: <id>\" in the message" |
 
-The next table lists the controls of `tests/regression/advisory.test.mjs`. They bear on claims ASI03.c, ASI03.e, ASI05.c and ASI10.d above. Those claims keep the labels the recorded results gave them: no label goes up here.
+The next table lists the controls of `tests/regression/advisory.test.mjs`. They bear on claims ASI03.c, ASI03.e, ASI05.c and ASI10.d above. The claim rows above name the two controls behind them, `tamper-check` and `user-only-decisions`; this table says what each test shows.
 
 | Control | What it does | How far it goes | Test in `advisory.test.mjs` |
 |---|---|---|---|

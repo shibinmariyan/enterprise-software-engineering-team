@@ -83,7 +83,7 @@ Ask your agent for the job in plain words, for example: "Use enterprise-software
 
 Enforced controls depend on the plugin being enabled, so that its hook and role agents load. The hook checks role agents always, and your own session only while a run of this pack is active.
 
-**5 of its claims are below their minimum.** `GOVERNANCE.md` lists each one. While that number is above zero, this pack is published only as a pre-release version, and not as version 1.0 or later.
+**2 of its claims are below their minimum.** `GOVERNANCE.md` lists each one. While that number is above zero, this pack is published only as a pre-release version, and not as version 1.0 or later.
 
 ## Tested with
 
