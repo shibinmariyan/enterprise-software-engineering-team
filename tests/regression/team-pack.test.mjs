@@ -78,15 +78,25 @@ test('B2 herbie may search the code', () => passed(p.bash('herbie', 'grep -rn st
 test('B5 karen may run a filtered test', () => passed(p.bash('karen', 'npm test -- --testPathPattern=approvals')));
 test('A17 a role that writes code is not held to folders: any layout is written, and the fixed limits still hold', () => {
   for (const file of ['apps/expense-api/src/limit.ts', 'src/users/users.service.ts', 'app/main.py', 'orders/views.py', 'libs/shared/src/index.ts', 'tsconfig.json'])
-    for (const role of ['herbie', 'friday', 'karen', 'dum-e']) passed(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
+    for (const role of ['herbie', 'friday', 'dum-e']) passed(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
   assert.notEqual(p.hook('herbie', 'Write', { file_path: p.file('../outside/x.ts'), content: 'x' }).decision, 'pass', 'outside the project is still asked about');
   denied(p.hook('herbie', 'Write', { file_path: p.file('.env'), content: 'x' }));
   denied(p.hook('herbie', 'Write', { file_path: p.file('.claude/settings.json'), content: 'x' }));
 });
+test('A17d karen, who gives the QA verdict, writes test files in any layout and no application code, with a file tool or through the shell', () => {
+  const OUT = /is outside this role's write paths/;
+  for (const file of ['apps/expense-api/src/limit.ts', 'src/users/users.service.ts', 'app/main.py', 'orders/views.py', 'libs/shared/src/index.ts', 'tsconfig.json', 'package.json', 'src/testing.ts', 'src/latest/index.ts'])
+    denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' }), OUT);
+  for (const file of ['e2e/claims.spec.ts', 'apps/expense-api/test/app.e2e-spec.ts', 'apps/web/src/Limit.test.tsx', 'src/users/users.service.spec.ts', 'tests/api/test_claims.py', 'orders/tests/test_views.py', 'pkg/limit/limit_test.go', 'src/__tests__/limit.js', 'cypress/e2e/claims.cy.ts', 'playwright.config.ts', 'conftest.py'])
+    passed(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' }));
+  denied(p.bash('karen', 'echo x > src/users/users.service.ts'), OUT);
+  denied(p.bash('karen', "sed -i 's/a/b/' app/main.py"), OUT);
+});
 const KEPT = /Only dum-e writes it/;
 test('A17b pipeline, container and deployment files are written by dum-e only, wherever they sit', () => {
   for (const file of ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.gitlab-ci.yml', 'Jenkinsfile', 'services/api/Jenkinsfile', 'azure-pipelines.yml', '.circleci/config.yml', 'Dockerfile', 'apps/api/Dockerfile', 'apps/api/Dockerfile.prod', 'compose.yaml', 'apps/api/docker-compose.dev.yml', 'infra/main.tf', 'modules/vpc/main.tf', 'k8s/api.yaml', 'charts/api/values.yaml', '.husky/pre-commit', 'docs/deployment/EXP-7.md']) {
-    for (const role of ['herbie', 'friday', 'karen']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), KEPT);
+    for (const role of ['herbie', 'friday']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), KEPT);
+    denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' })); // refused already as outside her test files
     passed(p.hook('dum-e', 'Write', { file_path: p.file(file), content: 'x' }));
   }
   for (const command of ['echo x > .github/workflows/ci.yml', "sed -i 's/a/b/' apps/api/Dockerfile", 'rm -r infra', 'cp a.yml k8s/api.yaml', 'touch .husky/pre-commit']) denied(p.bash('herbie', command), KEPT);
@@ -95,7 +105,8 @@ test('A17b pipeline, container and deployment files are written by dum-e only, w
 });
 test('A17c each role\'s documents stay its own, and no role writes the pack\'s records, a tool cache or an installed package', () => {
   for (const [file, owner] of [['docs/prd/EXP-7.md', 'griot'], ['docs/lld/EXP-7.md', 'vision'], ['docs/adr/0001.md', 'vision'], ['docs/database/EXP-7.md', 'jocasta'], ['docs/security/EXP-7.md', 'edith'], ['docs/changes/EXP-7/plan.md', 'vision'], ['docs/test/EXP-7.md', 'karen'], ['docs/changes/EXP-7/results.md', 'karen']]) {
-    for (const role of ['herbie', 'friday', 'karen', 'dum-e'].filter((r) => r !== owner)) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), new RegExp(`Only ${owner} writes it`));
+    for (const role of ['herbie', 'friday', 'dum-e']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), new RegExp(`Only ${owner} writes it`));
+    if (owner !== 'karen') denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' })); // refused already as outside her test files
     passed(p.hook(owner, 'Write', { file_path: p.file(file), content: 'x' }));
   }
   for (const file of ['docs/INDEX.md', 'docs/changes/INDEX.md', 'docs/changes/EXP-7/record.md', 'docs/api/orders.md', 'node_modules/left-pad/index.js', 'apps/api/node_modules/x/index.js', '.engram/graph.json', '.docs-cache/x.md', '.vscode/tasks.json', '.agent-team/records/TRACKER.md'])

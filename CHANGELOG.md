@@ -4,9 +4,10 @@
 
 The long-term support version. Security fixes for the `0.4.x` line are published for one year, until 2027-12-09; `SECURITY.md` has the terms.
 
-- The files of the team are those of 0.4.0-pre.2 as it stood on `main` on 2026-12-09, with every change listed in that section below, the security fixes included. Only the version number and the documents that state it changed.
+- The files of the team are those of 0.4.0-pre.2 as it stood on `main` on 2026-12-09, with every change listed in that section below, the security fixes included, and one change more.
+- Changed: KAREN, who gives the QA verdict, is held to test files again. In 0.4.0-pre.2 her write path became `**` with the other roles that write code, so where no approved list named a role for a file, only an instruction kept her from changing the code she judges. Her write paths are now test files by name or folder, in any layout, with `docs/test/` and the ticket's results. The hook refuses her any other file, and the run script fails a stage in which she changed one by another route (detected, not prevented). Changed: `hooks/policy.json`, `run-config.json`, `pack.spec.json`, `agents/karen.md`.
 - Every earlier version, the tag `v0.4.0-pre.2` included, is without the security fixes. Update to this one.
-- What this version has not been through: a live run that reached a commit. The automated tests pass, 303 of 303. `RESULTS.md` records a live run when one is made.
+- What this version has not been through: a live run that reached a commit. The automated tests pass, 304 of 304. `RESULTS.md` records a live run when one is made.
 - 2 of the 58 claims in `GOVERNANCE.md` are below their minimum, ASI05.b and ASI05.c, accepted by the owner with the host's sandbox as their stated control.
 
 ## 0.4.0-pre.2

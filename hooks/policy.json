@@ -145,7 +145,25 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "**"
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/*.e2e.*",
+        "**/*.e2e-spec.*",
+        "**/*.cy.*",
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/*_test.go",
+        "**/conftest.py",
+        "**/e2e/**",
+        "**/tests/**",
+        "**/test/**",
+        "**/__tests__/**",
+        "**/cypress/**",
+        "**/playwright/**",
+        "**/playwright.config.*",
+        "**/cypress.config.*",
+        "docs/test/**",
+        "docs/changes/*/results.md"
       ]
     },
     "orchestrator": {

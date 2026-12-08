@@ -132,7 +132,7 @@ What it does to limit the effect:
 The open limits:
 
 - Command matching can be bypassed. The hook reads the command text. A command written to hide what it does can avoid the match. The hook asks for approval on some forms that hide a command (inline code, a nested shell), but it cannot catch every form.
-- An injected developer role can still write harmful code in a file it may write. The hook limits which files a developer writes, not what it writes. No role is held to fixed folders, so in a run with no approved file list that is any project file outside the reserved, secret and protected paths. Only review and your own reading of the diff stand between that code and a commit.
+- An injected developer role can still write harmful code in a file it may write. The hook limits which files a developer writes, not what it writes. No developer role is held to fixed folders, so in a run with no approved file list that is any project file outside the reserved, secret and protected paths. Only review and your own reading of the diff stand between that code and a commit.
 - Reviewer detection has not been measured. Nobody has measured how often E.D.I.T.H. or KAREN notice an injection, a planted instruction or harmful code. Do not assume they will.
 - The run script detects a skipped or failed step. It does not stop a model that decides not to run it.
 
