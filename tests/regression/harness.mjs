@@ -74,7 +74,7 @@ const ROLE = { 'test-plan': 'karen', backend: 'herbie', 'security-review': 'edit
 class Project {
   constructor(dir) {
     this.dir = dir;
-    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, AGENT_FACTORY_RECORDS: path.join(TMP, 'no-records') };
+    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, AGENT_TEAM_RECORDS: path.join(TMP, 'no-records') };
   }
 
   /** One hook call. `caller` is a role name, or 'main' for the session that started the run. Returns { decision, reason }. */
@@ -104,7 +104,7 @@ class Project {
   write(rel, text) { put(this.dir, rel, text); }
 
   get runDir() {
-    const base = path.join(this.dir, '.agent-factory', 'runs', NAME);
+    const base = path.join(this.dir, '.agent-team', 'runs', NAME);
     return path.join(base, fs.readFileSync(path.join(base, 'ACTIVE'), 'utf8').trim());
   }
 

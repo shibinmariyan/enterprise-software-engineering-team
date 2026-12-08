@@ -47,7 +47,7 @@ const STAGES = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(a
 // The policy layers (see scripts/policy-layers.mjs). The project's file may be read by anyone and changed by no member of the team; an approval is the user's.
 const LAYER_FILE = new RegExp(`(^|[\\s/=>:])${PROJECT_FILE.replace(/\./g, '\\.')}(\\s|$)`);
 const LAYER_APPROVE = /policy-layers\.mjs\s+approve\b/;
-const LAYER_TEXT = 'The policy files (`agent-team.policy.json` in the project, and those under `~/.agent-factory/policy/`) are the user\'s. No member of the team changes them or approves a request in them.';
+const LAYER_TEXT = 'The policy files (`agent-team.policy.json` in the project, and those under `~/.agent-team/policy/`) are the user\'s. No member of the team changes them or approves a request in them.';
 const COMMITS = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(commit|merge|cherry-pick|revert|am)(\s|$)/;
 
 /** Decides one call. Pure: no file access. `run` is the active run id or null. `state` is the run's record and the current branch, read by the caller when the pack limits commits. Returns { decision, reason, categories, caller } or null to pass. */
@@ -70,7 +70,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const deny = (reason) => ({ decision: 'deny', reason, categories: [...cats].sort(), caller });
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
-  const runBase = `.agent-factory/runs/${policy.pack}/`;
+  const runBase = `.agent-team/runs/${policy.pack}/`;
   const inPack = (abs) => packRoots.some((root) => root.startsWith('/') && (abs === root || abs.startsWith(`${root}/`)));
   // A `.claude` folder, in the project or anywhere else (D61). The pack's own installed files are the one exception, for reading.
   const claudeDir = (p, forRead) => {
@@ -144,14 +144,14 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     c.categories.forEach((k) => cats.add(k));
     const plain = String(args.command ?? '').replace(/["'\\]/g, '');
     // Whether the command reaches the run folder or the run script is decided from the paths it names, not from words in its text:
-    // a word reaches the folder when one of its parts could be `.agent-factory` as a shell would match it (a wildcard that could
+    // a word reaches the folder when one of its parts could be `.agent-team` as a shell would match it (a wildcard that could
     // match counts, whether or not anything matches yet), or when it resolves, through a link, to a place inside that folder.
     // A path built from a variable is not seen here. Detected, not prevented: see the run script's checks.
-    const stateDir = real(path.resolve(projectDir, '.agent-factory'));
+    const stateDir = real(path.resolve(projectDir, '.agent-team'));
     const named = pathWords(shown);
     const reachesRun = (w) => {
       const parts = w.split('/').filter(Boolean);
-      if (parts.some((part) => couldBe(part, '.agent-factory'))) return true;
+      if (parts.some((part) => couldBe(part, '.agent-team'))) return true;
       if (/[*?[{$~]/.test(w)) return false;
       const abs = real(path.resolve(projectDir, w));
       return abs === stateDir || abs.startsWith(`${stateDir}${path.sep}`);
@@ -287,7 +287,7 @@ function main() {
   }
   try {
     const projectDir = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-    const runsDir = path.join(projectDir, '.agent-factory', 'runs', policy.pack);
+    const runsDir = path.join(projectDir, '.agent-team', 'runs', policy.pack);
     let run = null;
     try { run = fs.readFileSync(path.join(runsDir, 'ACTIVE'), 'utf8').trim() || null; } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (run && !/^[A-Za-z0-9-]+$/.test(run)) throw new Error('bad run id');

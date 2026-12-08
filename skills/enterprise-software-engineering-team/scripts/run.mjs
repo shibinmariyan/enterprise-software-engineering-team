@@ -14,7 +14,7 @@ import { effective, viewOfPolicy, packPolicy, report } from './policy-layers.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
 const project = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-const runsDir = path.join(project, '.agent-factory', 'runs', cfg.pack);
+const runsDir = path.join(project, '.agent-team', 'runs', cfg.pack);
 // The policy layers (policy-layers.mjs): the same files the hook reads, so the changed-file check and the hook agree on write paths and forbidden paths.
 // A copy of the pack with no hook policy has no layers.
 const layerBase = packPolicy(here);
@@ -57,7 +57,7 @@ function snapshot() {
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-factory/runs' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
       if (IGNORED_ENDING.some((x) => e.name.endsWith(x))) continue;
       if (++count > 50000) fail('The project has more than 50,000 files; the changed-file check cannot cover it.');
       const full = path.join(dir, e.name), st = fs.lstatSync(full);
@@ -286,7 +286,7 @@ function usageRows(run, dir) {
 }
 
 /** Where the host keeps this project's agent records. The test suite points it elsewhere. */
-const recordsDir = () => process.env.AGENT_FACTORY_RECORDS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', path.resolve(project).replace(/[^A-Za-z0-9]/g, '-'));
+const recordsDir = () => process.env.AGENT_TEAM_RECORDS || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', path.resolve(project).replace(/[^A-Za-z0-9]/g, '-'));
 
 /**
  * The length of the reply the stage's role last gave the orchestrator, read from the host's record of that role (D62, D64).
@@ -318,11 +318,11 @@ function lastReply(stage, began) {
 // The error code is kept as found, not assumed. The pair tells a sandbox from a read-only disk: the canary must be refused
 // and a write in the run folder accepted. Anything else, and anything the check cannot tell, counts as "unsandboxed".
 function sandboxCheck() {
-  const hooks = path.join(project, '.git', 'hooks'), canary = path.join(hooks, 'agent-factory-canary.txt');
+  const hooks = path.join(project, '.git', 'hooks'), canary = path.join(hooks, 'agent-team-canary.txt');
   let isDir = false;
   try { isDir = fs.statSync(hooks).isDirectory(); } catch { /* told below */ }
   if (!isDir) return { state: 'unsandboxed', why: 'there is no .git/hooks folder here (a git worktree, or no repository), so the check cannot tell' };
-  if (fs.existsSync(canary)) return { state: 'unsandboxed', why: 'a file named .git/hooks/agent-factory-canary.txt already exists, so the check cannot tell' };
+  if (fs.existsSync(canary)) return { state: 'unsandboxed', why: 'a file named .git/hooks/agent-team-canary.txt already exists, so the check cannot tell' };
   const tryWrite = (f) => {
     try { fs.writeFileSync(f, 'canary\n', { flag: 'wx' }); } catch (e) { return e.code || 'error'; }
     try { fs.rmSync(f); } catch { return 'written, and it could not be removed'; }
@@ -355,8 +355,17 @@ function stateLine(run) {
   return `State: done ${by((s) => run.state.stages[s.id]?.status === 'done')}; running ${by((s) => run.state.stages[s.id]?.status === 'running')}; left out ${by((s) => leftOut(run, s))}; not started ${by((s) => !run.state.stages[s.id] && !leftOut(run, s))}${gates ? `; gates: ${gates}` : ''}.`;
 }
 
+/** The orchestrator's instructions for one stage: the rest of that stage's step in SKILL.md, kept in `stages/<id>.md` beside it. */
+function stageText(stage) {
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'stages', `${stage.id}.md`);
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8').trim(); } catch { /* reported below */ }
+  if (!text) fail(`Stage ${stage.id} was not started: its instructions (stages/${stage.id}.md in the pack's skill folder) are missing or empty, so the stage would run without them. Nothing was recorded. Stop and tell the user; the pack is incomplete.`);
+  return text;
+}
 function beginStage(stageId) {
   const run = current(), stage = stageOf(stageId);
+  const instructions = stageText(stage); // refuses before anything is recorded
   for (const dep of stage.after || []) {
     const d = stageOf(dep), ds = run.state.stages[dep];
     if (leftOut(run, d)) continue;
@@ -413,6 +422,7 @@ function beginStage(stageId) {
   save(run);
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
+  console.log(`Instructions for stage ${stage.id} (part of the team's skill; follow them):\n${instructions}`);
   if (sandbox.state !== 'sandboxed') console.log(`Sandbox: not found (${sandbox.why}). The pack's limits on this stage are the hook's and the run script's only.`);
   if (stale.length) console.log(`Out of date now, to be run again in order: ${stale.join(', ')}`);
   for (const r of stage.reads || []) console.log(fs.existsSync(path.join(run.dir, 'handoffs', `${r}.json`)) ? `Reads:  ${base}/handoffs/${r}.json` : `No handoff ${r}: the stage that writes it was left out of this run. Tell the role so.`);
@@ -492,9 +502,9 @@ const commands = {
     try {
       if (fs.statSync(path.join(project, '.git')).isDirectory()) {
         const have = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-        if (!have.split('\n').some((l) => /^\/?\.agent-factory\/?$/.test(l.trim()))) { fs.mkdirSync(info, { recursive: true }); fs.writeFileSync(exclude, `${have}${have && !have.endsWith('\n') ? '\n' : ''}.agent-factory/\n`); }
+        if (!have.split('\n').some((l) => /^\/?\.agent-team\/?$/.test(l.trim()))) { fs.mkdirSync(info, { recursive: true }); fs.writeFileSync(exclude, `${have}${have && !have.endsWith('\n') ? '\n' : ''}.agent-team/\n`); }
       }
-    } catch (e) { console.log(`Note: .agent-factory/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
+    } catch (e) { console.log(`Note: .agent-team/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
     console.log(`Sandbox at start: ${sandbox.state} (${sandbox.why}).`);
     console.log(`Run ${id} started.\nRun folder: ${path.relative(project, dir).split(path.sep).join('/')}\nStages: ${cfg.stages.map((s) => s.id).join(' -> ')}`);
     if (layers?.active) console.log(`Policy layers in effect: ${layers.notes.length} change(s), ${layers.pending.length} request(s) waiting for the user's approval. Run \`policy\` to list them, and tell the user about any request that is waiting.`);

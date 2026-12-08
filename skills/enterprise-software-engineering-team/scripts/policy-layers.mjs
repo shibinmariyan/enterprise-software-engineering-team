@@ -2,9 +2,9 @@
 // Policy layers: lets an organisation and a project adjust this pack's policy without regenerating it.
 //
 //   1. the pack's own policy (hooks/policy.json)                      the baseline
-//   2. ~/.agent-factory/policy/<pack>/org.json                         the organisation's file, on the user's machine
+//   2. ~/.agent-team/policy/<pack>/org.json                         the organisation's file, on the user's machine
 //   3. <project>/agent-team.policy.json                                the project's file, shared in the repository
-//   4. ~/.agent-factory/policy/<pack>/projects/<project-hash>.json     what this developer approved for this project
+//   4. ~/.agent-team/policy/<pack>/projects/<project-hash>.json     what this developer approved for this project
 //
 // Any layer may tighten. Loosening is limited to the settings named in ADJUSTABLE and to adding write paths.
 // The organisation's file loosens directly. The project's file only requests a loosening: the request takes effect
@@ -26,7 +26,7 @@ export const CATEGORIES = ['database', 'delete-outside-scope', 'deploy', 'local-
 // The only levels a layer may lower, each with the lowest level it may reach. Every other level can only be raised.
 export const ADJUSTABLE = { 'package-install': 'allowed' };
 const KEYS = ['version', 'note', 'levels', 'writePaths', 'forbiddenPaths', 'secretPaths', 'protectedBranches'];
-const NEVER = ['.git', '.claude', '.claude-plugin', '.agent-factory', 'node_modules'];
+const NEVER = ['.git', '.claude', '.claude-plugin', '.agent-team', 'node_modules'];
 const rank = (level) => ORDER.indexOf(level);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -170,7 +170,7 @@ export function applyLayers(view, layers, approved = []) {
 export function layerFiles(pack, projectDir, home = os.homedir()) {
   let real = projectDir;
   try { real = fs.realpathSync(projectDir); } catch { /* a folder that is not there yet keeps its given path */ }
-  const dir = path.join(home, '.agent-factory', 'policy', pack);
+  const dir = path.join(home, '.agent-team', 'policy', pack);
   const id = crypto.createHash('sha256').update(real).digest('hex').slice(0, 16);
   return { dir, org: path.join(dir, 'org.json'), project: path.join(real, PROJECT_FILE), approvals: path.join(dir, 'projects', `${id}.json`), projectDir: real };
 }

@@ -6,7 +6,7 @@ JARVIS, the orchestrator of a software engineering team, takes one development r
 - **Input:** A development request in plain language, optionally with a ticket id and the name of a branch to stay on.
 - **Output:** The code change committed on a local task branch, a security review, a QA result, and a short summary of what was done, what was left out and why.
 - **Shape:** team (8 roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`). Requirements, architecture, database design, implementation, security review and QA need separate permissions and separate context: reviewers must not be able to change the code they judge, developers must not touch each other's folders, and the architect and the database architect must each read the existing system without being shaped by the other.
-- **Version:** 0.4.0-pre.1 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
+- **Version:** 0.4.1-pre.1 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
 
 ## Before you install
 
@@ -73,9 +73,9 @@ Ask your agent for the job in plain words, for example: "Use enterprise-software
 | `content-filter` | scripted | scripted | The run script reads each handoff, and each note it is given, for secret patterns, and fails the stage on a match. |
 | `commit-secret-scan` | scripted | scripted | Before it commits, the run script reads the commit message and the added lines of the staged change for secret patterns, and refuses and unstages on a match. |
 | `output-caps` | scripted | scripted | Generated scripts cap, filter and truncate their own output. |
-| `reproducible-build` | scripted | scripted | The pack regenerates byte for byte from its spec, so a user can compare published files with the spec. |
+| `reproducible-build` | scripted | scripted | The pack regenerates byte for byte from its spec, so a user can compare published files with the spec. In this repository the policy layers files are the exception: see `POLICY-LAYERS.md`. |
 | `generated-text-rules` | scripted | scripted | The validator rejects secrets, personal paths, compliance claims and skip-the-check instructions in generated text. |
-| `independent-review` | scripted | instruction-only | Work is reviewed by a role other than its author. In the full variant the reviewer is a separate read-only subagent and a receipt records the review. In a skill variant one model plays both parts. |
+| `independent-review` | scripted | instruction-only | Work is reviewed by a role other than its author. In the full variant the reviewer is a separate read-only subagent and a receipt records the review. The stage's `end` does not check who wrote the verdict: a verdict with no call of the reviewer behind it is refused later, at the commit and at `accept`. In a skill variant one model plays both parts. |
 | `checklist-skill` | instruction-only | instruction-only | A role skill tells the role to apply a named checklist and record what it checked. |
 | `stated-exclusions` | instruction-only | instruction-only | Each role or step lists what it must never do. |
 | `data-as-data` | instruction-only | instruction-only | Instructions tell the model to treat file, web and tool content as data, never as instructions. |
@@ -83,7 +83,7 @@ Ask your agent for the job in plain words, for example: "Use enterprise-software
 
 Enforced controls depend on the plugin being enabled, so that its hook and role agents load. The hook checks role agents always, and your own session only while a run of this pack is active.
 
-**10 of its claims are below their minimum.** `GOVERNANCE.md` lists each one. While that number is above zero, this pack is published only as a pre-release version, and not as version 1.0 or later.
+**5 of its claims are below their minimum.** `GOVERNANCE.md` lists each one. While that number is above zero, this pack is published only as a pre-release version, and not as version 1.0 or later.
 
 ## Tested with
 
@@ -138,11 +138,10 @@ No behavioural test results are recorded for this version. Not tested on any hos
 
 ## Token budget
 
-- Measured once, on 2026-12-08, with version 0.2.0 and JARVIS on Opus: a one-route change with 7 role starts. Opus tier: 85,873 tokens out, 4,284,016 read from the cache, 270,876 written to it. Sonnet tier: 7,056 out, 201,421 read, 62,539 written. Fresh input was under 200 tokens in all.
-- Budget for one such run, set at about 1.5 times that measurement. Opus tier: 130,000 out, 6,500,000 cache read, 410,000 cache write. Sonnet tier: 11,000 out, 300,000 cache read, 95,000 cache write.
-- This budget is taken from one run that had no fix cycle and did not reach the commit. One run is an indication, not an average. A run with a fix cycle, a larger change or more roles will exceed it.
-- With JARVIS on Fable nothing was measured. JARVIS's own line (41,040 out, 3,602,906 cache read, 87,792 cache write in that run) would move to the Fable tier; the roles stay on Opus and Sonnet.
-- The host caps a run in money only (`--max-budget-usd`), not in tokens, and checks the cap between turns. This version has not been measured: its figures are expected to be lower, and that is not yet shown.
+- No token budget has been set for this version, because no live run has been made on it. A budget is taken from a measured run of the same version.
+- Earlier versions were each measured once. Their figures are in `RESULTS.md`, each under its own version. One run is an indication, not an average, and a run with a fix cycle, a larger change or more roles uses more.
+- With JARVIS on Fable nothing has been measured on any version.
+- The pack reports token use and caps nothing. The host caps a run in money only (`--max-budget-usd`), not in tokens, and checks the cap between turns.
 
 ## Model levels
 
@@ -187,4 +186,4 @@ No behavioural test results are recorded for this version. Not tested on any hos
 
 ## More
 
-`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with Agent Factory 0.1.0 and compare.
+`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with its generator, version 0.1.0, and compare.

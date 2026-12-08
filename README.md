@@ -6,11 +6,6 @@ It is for a developer or a small team who want a second pair of eyes on a change
 
 The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook that checks every tool call, and a run script that records each stage. It is a Claude Code plugin, and this repository is also the marketplace that lists it.
 
-<a id="status"></a>
-
-> [!WARNING]
-> **Status: 0.4.0-pre.1, a pre-release. No run has reached a commit yet.** 10 of the pack's 58 claims about what it controls are below their minimum, so there is no stable version. [GOVERNANCE.md](GOVERNANCE.md) lists each one. See [Measured results](#measured-results) for what has been run.
-
 ## Contents
 
 - [Quick start](#quick-start)
@@ -68,7 +63,7 @@ Two things to know before you install:
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 35 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 168 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -177,7 +172,7 @@ A change in a sensitive area is never trivial or light. Sensitive areas are sign
 
 **A single session is the better choice for a trivial change.** If you choose one, JARVIS stops and does no work, so you then work without the team. A single session has no independent security review and no QA verdict.
 
-For scale: a one-route change used about 3.0 million tokens on Sonnet and did not reach its commit (see [Measured results](#measured-results)). A small change is cheaper in a single session.
+The team starts several agents for every change, so a small change is cheaper in a single session. No token figure has been measured for this version yet (see [Measured results](#measured-results)).
 
 ## Security model
 
@@ -215,40 +210,58 @@ An organisation and a project can adjust what the team may do without regenerati
 
 The fixed floor cannot be changed by any file: secret access stays forbidden, the gated categories stay gated, and no member of the team may change a policy file or approve a request. A broken file blocks the team and names the problem.
 
+### How to customise it
+
+1. In your project's root folder, create `agent-team.policy.json`. This example stops every role changing one folder, forbids package installs, and asks to let the backend engineer write in one more folder:
+
+   ```json
+   {
+     "version": 1,
+     "note": "Legal texts are changed by people only.",
+     "forbiddenPaths": ["backend/legal/**"],
+     "levels": { "*": { "package-install": "forbidden" } },
+     "writePaths": { "herbie": { "add": ["apps/expense-api/**"] } }
+   }
+   ```
+
+2. Check what is in force. `<pack>` is the folder where the plugin is installed:
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
+   ```
+
+   The two tightenings are in effect at once. The new write path is listed as a request, not in effect.
+
+3. Approve the request, in a real terminal. Type `yes` when asked:
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs approve
+   ```
+
+4. Commit `agent-team.policy.json`, so the whole team shares it. Each developer runs `approve` once on their own machine.
+
+If `show` reports a problem, the team is blocked until you fix or remove the file. Your own session outside a run is not affected.
+
 [POLICY-LAYERS.md](POLICY-LAYERS.md) has the file format, the commands, a manual test and the limits. The organisation and approval files are a guardrail, not prevention, unless the host's sandbox is on.
 
 ## Measured results
 
-One run is an indication, not an average.
+These are the results for this version, 0.4.1-pre.1.
 
-**Sonnet run, all roles on Sonnet** (2026-12-08, pack 0.3.0, Claude Code 2.1.337, a one-route change):
+| Check | Result |
+|---|---|
+| Live run on a real request | not made yet for this version |
+| Token use | not measured yet for this version |
+| Automated tests of the hook and the run script (`npm test`) | 168 of 168 pass |
+| Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
-- It passed the security review and QA, with 3 of 3 acceptance criteria verified.
-- It stopped before the commit. The hook refused three of JARVIS's own commands, each stop needed an answer, and the run's money cap was reached. The last refusal was the `git commit` itself: its message held quotes and braces, and the hook read that as a command that hides what it runs.
-- The pack's behavioural test therefore records 0 of 1.
-- Since then the commit is made by the run script, which reads its message from a file. That is checked by Agent Factory's regression tests, not yet by a test in this repository or by a live run.
-- The deterministic checks of the generated pack (validator, reproducible build, hook and run-script tests) passed.
-
-Tokens for that run, read by the run script from the host's records, up to the QA pass:
-
-| Who | Stage | Out | Cache read | Cache write |
-|---|---|---:|---:|---:|
-| JARVIS | whole run | 17,422 | 1,994,414 | 59,931 |
-| VISION | onboarding | 9,867 | 185,601 | 41,110 |
-| KAREN | test plan | 4,126 | 65,787 | 21,492 |
-| H.E.R.B.I.E. | backend | 3,769 | 113,514 | 30,199 |
-| E.D.I.T.H. | security review | 5,422 | 67,535 | 30,868 |
-| KAREN | QA | 7,641 | 207,031 | 26,776 |
-| KAREN | QA, fix cycle 1 | 4,489 | 76,307 | 23,135 |
-| **Total** | | **52,736** | **2,710,189** | **233,511** |
-
-JARVIS used 69% of the tokens. An earlier run with JARVIS on Opus stopped at QA; its figures are in [PACK-README.md](PACK-README.md).
+[RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
 
 ## Limitations
 
 The ones most likely to affect you:
 
-- **No run has reached a commit yet.** This is a preview.
+- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.1-pre.1. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Measured results](#measured-results) says what has been run.
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.
@@ -268,11 +281,13 @@ npm test
 | Tests | Count | What they run |
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
+| `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
+| `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
 The tests start the published `hooks/policy.mjs` and `scripts/run.mjs` as processes against a sample project in a temporary folder. They call no model and use no network.
 
-What they do not cover yet: the larger regression suite for the hook and the run script (128 cases) is kept in Agent Factory and is not in this repository. It needs a file of made-up, credential-shaped samples for the secret scan, and GitHub's push protection refuses that file until the exception in `.github/secret_scanning.yml` is on the default branch. A passing test shows that a rule answers as written. It does not show how a live run behaves: see [Measured results](#measured-results).
+A passing test shows that a rule answers as written. It does not show how a live run behaves: see [Measured results](#measured-results).
 
 ## Documentation map
 
@@ -282,6 +297,7 @@ What they do not cover yet: the larger regression suite for the hook and the run
 | [GOVERNANCE.md](GOVERNANCE.md) | The threat model, every claim with its label and test, the OWASP mapping, your responsibilities |
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what to do before you run the team |
 | [POLICY-LAYERS.md](POLICY-LAYERS.md) | Organisation, project and approval policy files |
+| [RESULTS.md](RESULTS.md) | Live run results and token figures, version by version |
 | [LIMITATIONS.md](LIMITATIONS.md) | Everything the team does not do, check or prove |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to propose a change |
@@ -292,7 +308,7 @@ Anyone can contribute by forking the repository and opening a pull request again
 
 ## How this repository is built
 
-The pack is generated by Agent Factory 0.1.0 from `pack.spec.json`. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them.
+The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `RESULTS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them. The same holds for the stage files (`skills/enterprise-software-engineering-team/stages/`) and the changes to `SKILL.md` and `scripts/run.mjs` that go with them.
 
 ## Licence
 

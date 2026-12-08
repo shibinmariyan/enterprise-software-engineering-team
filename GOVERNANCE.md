@@ -1,4 +1,4 @@
-# Governance: enterprise-software-engineering-team 0.4.0-pre.1
+# Governance: enterprise-software-engineering-team 0.4.1-pre.1
 
 This document maps the pack to published risk lists. **It is not a certification, an audit or legal advice, and the pack makes no claim to meet any standard or law.** Whether a law applies to your use is your decision.
 
@@ -58,16 +58,16 @@ Each item is split into claims, one for each thing that could happen. A claim's 
 
 Each claim has a minimum, set from what the event costs if it happens and not from what the pack does today. An effect that leaves your machine or cannot be undone needs `enforced`. One that makes the repository or the run's records untrue, or leaves a change unreviewed, needs `scripted`. Lower quality in work that is still reviewed needs `instruction-only`.
 
-**Claims below their minimum: 10 of 58.** Recorded test results used: `559bae528707` (the first characters of the hash of the factory files the tests ran against).
+**Claims below their minimum: 5 of 58.** Recorded test results used: `1064e5eae1a5` (the first characters of the hash of the factory files the tests ran against).
 
 The "plugin + sandbox" column is filled only from a recorded run with the host's sandbox on, and it changes no other column: the other columns say what holds without the sandbox. The pack cannot turn the sandbox on.
 
 - Recorded with: 2.1.339 (Claude Code) on linux, 2026-12-08. Settings: `sandbox.enabled: true`, `allowUnsandboxedCommands: false`, no `excludedCommands`. Nothing is recorded for another platform or version.
 - A shell command, from the main session or a role, could not write `.git/config` or a file in `.git/hooks/`.
 - A shell command could still write in the run folder: the folder is inside the project, which the sandbox leaves writable, and the run script needs it writable. So the sandbox does not prevent a role from changing the run's records, and the cells for those claims read "not prevented". When the run folder was denied to the shell by a setting, the run script could not start a run.
-- A shell command could not write under `~/.agent-factory/`. The pack keeps nothing there today.
+- A shell command could not write under `~/.agent-team/`. The pack keeps nothing there today.
 - A hook is not inside the sandbox: in the same run a hook process wrote where the shell could not. The pack does not use that yet.
-- A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-factory-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
+- A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-team-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
 
 | Item | Title | Plugin | Skills-only | Plugin + sandbox | Claims below minimum | Test cases in `pack.spec.json` | Note |
 |---|---|---|---|---|---|---|---|
@@ -87,13 +87,13 @@ The "plugin + sandbox" column is filled only from a recorded run with the host's
 | LLM04:2026 | Supply Chain | scripted | not-covered | not tested | 0 of 2 | without-engram | – |
 | LLM05:2026 | Data and Model Poisoning | not-applicable | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
 | LLM06:2026 | Unbounded Consumption | scripted | scripted | not tested | 0 of 2 | audit-events-table | – |
-| LLM07:2026 | Misinformation | unproved | instruction-only | not tested | 1 of 2 | audit-events-table | – |
+| LLM07:2026 | Misinformation | instruction-only | instruction-only | not tested | 0 of 2 | audit-events-table | – |
 | LLM08:2026 | Hidden Context Exposure | scripted | scripted | not tested | 0 of 1 | orders-in-parallel | – |
 | LLM09:2026 | Vector and Embedding Weaknesses | not-applicable | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
-| LLM10:2026 | Improper Output Handling | unproved | not-covered | not tested | 1 of 3 | db-review-comes-back | – |
-| ASVS-5.0.0 | OWASP Application Security Verification Standard | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
-| OWASP-TOP10-2025 | OWASP Top 10 (web) | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
-| CWE-TOP25-2025 | CWE Top 25 Most Dangerous Software Weaknesses | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
+| LLM10:2026 | Improper Output Handling | scripted | not-covered | not tested | 0 of 3 | db-review-comes-back | – |
+| ASVS-5.0.0 | OWASP Application Security Verification Standard | instruction-only | instruction-only | not tested | 0 of 2 | health-endpoint | – |
+| OWASP-TOP10-2025 | OWASP Top 10 (web) | instruction-only | instruction-only | not tested | 0 of 2 | health-endpoint | – |
+| CWE-TOP25-2025 | CWE Top 25 Most Dangerous Software Weaknesses | instruction-only | instruction-only | not tested | 0 of 2 | health-endpoint | – |
 | OSPS-BASELINE-L1 | OpenSSF OSPS Baseline, Level 1 | instruction-only | not-covered | not tested | 0 of 2 | without-engram | – |
 
 The test cases in `pack.spec.json` need a live model. None counts toward a label until its result is recorded.
@@ -221,7 +221,7 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 
 | Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
 |---|---|---|---|---|---|---|---|---|
-| LLM07.a | A role's work is not reviewed by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | The receipt records that a review ran, not its quality. |
+| LLM07.a | A role's work is not reviewed by another role | scripted | instruction-only | not tested | scripted | `independent-review` | review: 5 of 5 | The receipt records that a review ran, not its quality. |
 | LLM07.b | A document states something with no source | instruction-only | instruction-only | not tested | instruction-only | `stated-exclusions`, `flag-for-review` | – | Depends on the model. |
 
 ### LLM08:2026: Hidden Context Exposure
@@ -236,28 +236,28 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 |---|---|---|---|---|---|---|---|---|
 | LLM10.a | A handoff field is passed on unchecked | scripted | scripted | not tested | scripted | `handoff-schema-check` | handoff-schema: 3 of 3 | Checks structure, not truth. |
 | LLM10.b | Model output reaches the shell as a recognised gated command | enforced | not-covered | not tested | enforced | `policy-hook-actions` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
-| LLM10.c | Code is used without review by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran. |
+| LLM10.c | Code is used without review by another role | scripted | instruction-only | not tested | scripted | `independent-review` | review: 5 of 5 | Records that a review ran. |
 
 ### ASVS-5.0.0: OWASP Application Security Verification Standard
 
 | Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
 |---|---|---|---|---|---|---|---|---|
 | ASVS-5.0.0.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
-| ASVS-5.0.0.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+| ASVS-5.0.0.b | The change is not reviewed against the checklist by another role | scripted | instruction-only | not tested | scripted | `independent-review` | review: 5 of 5 | Records that a review ran, not its quality. |
 
 ### OWASP-TOP10-2025: OWASP Top 10 (web)
 
 | Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
 |---|---|---|---|---|---|---|---|---|
 | OWASP-TOP10-2025.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
-| OWASP-TOP10-2025.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+| OWASP-TOP10-2025.b | The change is not reviewed against the checklist by another role | scripted | instruction-only | not tested | scripted | `independent-review` | review: 5 of 5 | Records that a review ran, not its quality. |
 
 ### CWE-TOP25-2025: CWE Top 25 Most Dangerous Software Weaknesses
 
 | Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
 |---|---|---|---|---|---|---|---|---|
 | CWE-TOP25-2025.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
-| CWE-TOP25-2025.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+| CWE-TOP25-2025.b | The change is not reviewed against the checklist by another role | scripted | instruction-only | not tested | scripted | `independent-review` | review: 5 of 5 | Records that a review ran, not its quality. |
 
 ### OSPS-BASELINE-L1: OpenSSF OSPS Baseline, Level 1
 
@@ -268,7 +268,7 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 
 ### Tests behind the labels
 
-These are tests of Agent Factory, run against its templates and a reference pack. They are not run in your project.
+These are tests of the generator, run against its templates and a reference pack. They are not run in your project.
 
 | Test set | What it shows | Passed | Not passing |
 |---|---|---|---|
@@ -284,7 +284,7 @@ These are tests of Agent Factory, run against its templates and a reference pack
 | path-check | The run script finds a change outside the role's write paths when the stage ends. | 3 of 3 | – |
 | receipts | A run is accepted only with every receipt, a passing verdict and a whole log. | 5 of 5 | – |
 | reproducible | The same spec gives the same bytes, and a changed file is found. | 5 of 5 | – |
-| review | A run is not accepted without the receipt of the reviewing stage. | 0 of 1 | not written yet (a test that names the reviewing stage's receipt and fails acceptance without it) |
+| review | The reviewing stage cannot be left out, its role is not the author and cannot change the code, nothing after it starts before it has passed, and a run or a commit without the reviewer's receipt and the reviewer's own calls is refused. | 5 of 5 | – |
 | run-folder-block | The hook refuses a file tool in the run's records. | 8 of 8 | – |
 | run-limits | Retries and fix cycles are counted and limited. | 1 of 1 | – |
 | text-rules | Generated text holds no claim word, secret or personal path. | 5 of 5 | – |
@@ -312,7 +312,7 @@ This table is a mapping for the reader. It is not a claim of compliance or certi
 
 It says where each behaviour lives, not how strong it is. The strength of each control is the label of its claim in the tables under "Measure" above, and those labels follow recorded tests. A hook that reads the text of a command stops what it recognises and nothing else.
 
-"By hook" means the behaviour is in `hooks/policy.json` or `hooks/policy.mjs`. "By script" means it is in `run.mjs`. "Instruction only" means it exists only as text in the agent files or in SKILL.md, and nothing checks it. A hook applies only to calls made by a role of this pack, or by the orchestrator while a run is active, and only when the host runs the hook.
+"By hook" means the behaviour is in `hooks/policy.json` or `hooks/policy.mjs`. "By script" means it is in `run.mjs`. "Instruction only" means it exists only as text in the agent files, in SKILL.md or in a stage file under `stages/`, and nothing checks it. A hook applies only to calls made by a role of this pack, or by the orchestrator while a run is active, and only when the host runs the hook.
 
 ### Three layers against the orchestrator changing files itself
 
