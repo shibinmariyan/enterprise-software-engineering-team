@@ -126,7 +126,8 @@ No behavioural test results are recorded for this version. Not tested on any hos
 ## Token use
 
 - Lean use of tokens is a design goal, because most users are on a subscription. No saving removes, shortens or weakens the security review or QA.
-- Each role writes its handoff into the run's inbox and replies to JARVIS in at most 2,000 characters. The hook allows a role that one file while its stage runs and refuses JARVIS (`enforced`); the run script checks and copies it (`scripted`). The reply length is an instruction; `usage` reports a longer one. A role never drops a finding to fit: the reply gives the count, the file holds them all.
+- Each role writes its handoff into the run's inbox and replies to JARVIS in at most 2,000 characters. The hook allows a role that one file and refuses JARVIS (`enforced`). The run script checks and copies the file and refuses a handoff field over its length (`scripted`). A role never drops a finding to fit.
+- The reply limit itself is an instruction. The run script measures each reply and flags one over the limit in the stage receipt and in `usage.json`; it refuses nothing on it, because by then JARVIS has already read the reply.
 - One run-script call may end a stage and begin the next, begin a group, or leave several stages out. `begin` prints the run's state, so JARVIS does not work it out from earlier replies (an instruction).
 - Roles open the lines they were pointed to, not whole files, unless they say why (an instruction). The usage figures list the files each role opened.
 - `usage.json` gives tokens for each role, stage and model tier, names the two largest consumers and the three most expensive stages, and counts JARVIS from the reply that loaded the pack. Every figure is read by the script from the host's records; tokens only, no prices.
@@ -169,7 +170,8 @@ No behavioural test results are recorded for this version. Not tested on any hos
 - Database: no member runs a database client, a dump or restore, a migration or a seed on its own. The role writes the exact command for you to run. If a member tries one, the hook asks you first (`enforced`, by command name), and refuses it where nobody can answer.
 - Secret files (`.env` and `.env.*`, keys, certificates, keystores, `secrets.*`, credential and service-account files, Terraform variables and state) are refused for every member, by file name for the file tools and by pattern for shell commands (`enforced`).
 - `CLAUDE.md` and `CLAUDE.local.md` may be read and are never changed, moved or deleted by any member. No member reads or writes a `.claude/` folder, in the project or in your home folder, except the pack's own installed files (`enforced`). The team keeps its project facts in `docs/architecture/project-facts.md`.
-- A test may start the project's own server on `127.0.0.1`; that is local. Reaching another machine is network and needs your approval.
+- One exception, and it is the run script, not a role: to report usage and the length of each reply, the script reads this project's session records under `~/.claude/projects/`. It only reads them, reads no other project's, writes nothing there and sends nothing anywhere.
+- A role may start the project's own application bound to `127.0.0.1` for a test, and must stop it afterwards. Connecting to a database, or to any service the test did not start, needs your approval. This is an instruction: the hook reads command text and cannot see which address a running test binds or calls, so it cannot fully enforce "127.0.0.1 only".
 - Limits: the hook reads command text. A folder-wide search such as `grep -r` can still read a secret file, and a test run can reach a database whose address is in the shell's environment. Run the team in a shell that holds no database credentials, and turn on your host's sandbox.
 
 ## Not in this version

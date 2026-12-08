@@ -89,7 +89,7 @@ Read the files under `hooks/` and `skills/enterprise-software-engineering-team/s
 - **Turn on your host's sandbox.** It is the only full control; command matching can be bypassed.
 - **Engram (optional).** The roles can query an [Engram](https://github.com/rhanka/engram) code graph in `.engram/` to read less of the codebase. The pack does not ship, install, build or refresh it; you do, in a terminal, following Engram's own instructions. Before installing Engram, check that the npm package `@sentropic/engram` really comes from that project. [PACK-README.md](PACK-README.md) also describes an optional local documentation folder and skills from framework maintainers.
 - **Project facts live in `docs/architecture/project-facts.md`.** VISION writes that file at onboarding and every role reads it first. The team does not write `CLAUDE.md` or `CLAUDE.local.md`.
-- **Local test servers are allowed.** A test may start the project's own server on 127.0.0.1 and call it. Reaching another machine is network and needs your approval. This rule was added after the live run below and has not been run live.
+- **Local test servers are allowed.** A role may start the project's own application bound to `127.0.0.1` for a test, and must stop it afterwards. Connecting to a database, or to any service the test did not start, needs your approval. This is an instruction: the hook reads command text and cannot fully enforce "127.0.0.1 only". The rule was added after the live run below and has not been run live.
 
 ## Limitations
 
@@ -104,7 +104,8 @@ Read the files under `hooks/` and `skills/enterprise-software-engineering-team/s
 - **Source markers are instructions.** The `[Verified]`, `[Inferred]`, `[Assumption]` and `[Unknown]` markers, and the list of things documents must never state, are not checked by any script. KAREN reviews requirements for testability only.
 - **Pull request descriptions are not prepared.** No generator is configured yet. JARVIS says so when asked, and opening a remote pull request is always your action.
 - **Behavioural tests: one case run once, and it did not pass.** The pack ships eight test cases (`pack.spec.json`, `tests`) for Agent Factory's test runner. Only `health-endpoint` has been run, once, with the result in the status note above. The other seven, including the refusal cases, have not been run.
-- **The reply limit is not held.** Roles are told to reply to JARVIS in at most 2,000 characters. In the live run all five replies were longer, from 2,650 to 3,798 characters.
+- **The reply limit is measured, not held.** Roles are told to reply to JARVIS in at most 2,000 characters. In the live run all five replies were longer, from 2,650 to 3,798 characters. The run script now records each reply's length and flags one over the limit in `usage.json`; it does not refuse it. A handoff field over its length is refused.
+- **The run script reads this project's session records.** To report usage and reply length, it reads this project's own session records under `~/.claude/projects/`, read-only. It reads no other project's records, writes nothing there and sends nothing anywhere. No role may read that folder.
 - **An approval given in advance is accepted.** Nothing stops JARVIS from recording an approval on words you wrote before the plan existed.
 
 ## What is in this repository
