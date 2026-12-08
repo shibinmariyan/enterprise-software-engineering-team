@@ -14,7 +14,11 @@ const HOOK = path.join(root, 'hooks', 'policy.mjs');
 const SCRIPTS = path.join(root, 'skills', 'enterprise-software-engineering-team', 'scripts');
 const policy = JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'policy.json'), 'utf8'));
 const PACK = policy.pack;
-const view = () => viewOfPolicy(policy);
+// The roles that write code are not held to folders in the pack's own policy: their list is `**`. A layer may hold one to folders
+// by removing `**` and adding the folders. The tests of write paths below start from such a role.
+const HELD = ['backend/**', 'api/**'];
+const view = () => { const v = viewOfPolicy(policy); v.roles.herbie.writePaths = [...HELD]; return v; };
+const held = (...more) => ({ herbie: { remove: ['**'], add: [...HELD, ...more] } });
 const org = (data) => ({ name: 'org', kind: 'org', data: { version: 1, ...data } });
 const project = (data) => ({ name: 'project', kind: 'project', data: { version: 1, ...data } });
 
@@ -67,7 +71,7 @@ test('a write path that reaches too far is refused, even from the organisation f
   for (const glob of ['**', '*', '**/*.js', '*/src/**', '.git/hooks/**', 'apps/.claude/**', '.agent-team/**', 'x/node_modules/**', '../other/**', '/etc/**', '~/x/**', '.env', 'config/secrets.json', 'CLAUDE.md', PROJECT_FILE, 'a b/**']) {
     const r = applyLayers(view(), [org({ writePaths: { herbie: { add: [glob] } } })]);
     assert.equal(r.problems.length, 1, glob);
-    assert.deepEqual(r.view.roles.herbie.writePaths, policy.callers.herbie.writePaths, glob);
+    assert.deepEqual(r.view.roles.herbie.writePaths, HELD, glob);
   }
 });
 
@@ -129,13 +133,28 @@ function fixture() {
 test('hook: with no layer files the pack behaves as before', (t) => {
   const f = fixture(); t.after(f.done);
   assert.equal(f.edit('backend/a.js').decision, 'pass');
-  assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'deny');
   assert.equal(f.sh('npm install left-pad').decision, 'ask');
+});
+
+test('hook: with no layer files a role that writes code is not held to folders, whatever the layout', (t) => {
+  const f = fixture(); t.after(f.done);
+  for (const file of ['apps/expense-api/src/a.ts', 'src/users/users.service.ts', 'app/main.py', 'libs/shared/src/index.ts', 'package.json', 'repo-a/backend/app.js']) assert.equal(f.edit(file).decision, 'pass', file);
+  assert.equal(f.edit('src/users/users.service.ts', 'edith').decision, 'deny', 'a reviewer still writes documents only');
+});
+
+test('hook: a layer may hold a role to folders again, by removing `**` and adding them', (t) => {
+  const f = fixture(); t.after(f.done);
+  f.project({ writePaths: { herbie: { remove: ['**'] } } });
+  assert.match(f.edit('backend/a.js').reason, /outside this role's write paths \(none/);
+  f.org({ writePaths: held() });
+  f.project({});
+  assert.equal(f.edit('backend/a.js').decision, 'pass');
+  assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'deny');
 });
 
 test('hook: a write path from the organisation file is in effect', (t) => {
   const f = fixture(); t.after(f.done);
-  f.org({ writePaths: { herbie: { add: ['apps/expense-api/**'] } } });
+  f.org({ writePaths: { ...held('apps/expense-api/**'), friday: { remove: ['**'] } } });
   assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'pass');
   assert.equal(f.edit('apps/web/src/a.ts').decision, 'deny');
   assert.equal(f.edit('apps/expense-api/src/a.ts', 'friday').decision, 'deny');
@@ -143,8 +162,9 @@ test('hook: a write path from the organisation file is in effect', (t) => {
 
 test('hook: a role\'s plain shell write follows the layers too, as its file tools do', (t) => {
   const f = fixture(); t.after(f.done);
+  f.org({ writePaths: held() });
   assert.match(f.sh('touch apps/expense-api/src/a.ts').reason, /outside this role's write paths/);
-  f.org({ writePaths: { herbie: { add: ['apps/expense-api/**'] } } });
+  f.org({ writePaths: { ...held('apps/expense-api/**'), friday: { remove: ['**'] } } });
   assert.equal(f.sh('touch apps/expense-api/src/a.ts').decision, 'pass');
   assert.equal(f.sh('touch apps/web/src/a.ts').decision, 'deny');
   assert.equal(f.sh('touch apps/expense-api/src/a.ts', 'friday').decision, 'deny');
@@ -155,6 +175,7 @@ test('hook: a role\'s plain shell write follows the layers too, as its file tool
 
 test('hook: a write path the project file asks for waits for the approval', (t) => {
   const f = fixture(); t.after(f.done);
+  f.org({ writePaths: held() });
   f.project({ writePaths: { herbie: { add: ['apps/expense-api/**'] } } });
   assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'deny');
   f.approve('write-path herbie apps/expense-api/**');
@@ -163,6 +184,7 @@ test('hook: a write path the project file asks for waits for the approval', (t) 
 
 test('hook: an approvals file written into the project is ignored', (t) => {
   const f = fixture(); t.after(f.done);
+  f.org({ writePaths: held() });
   f.project({ writePaths: { herbie: { add: ['apps/expense-api/**'] } } });
   fs.mkdirSync(path.join(f.proj, '.agent-team', 'policy'), { recursive: true });
   fs.writeFileSync(path.join(f.proj, '.agent-team', 'policy', 'approvals.json'), JSON.stringify({ version: 1, approved: ['write-path herbie apps/expense-api/**'] }));
@@ -171,6 +193,7 @@ test('hook: an approvals file written into the project is ignored', (t) => {
 
 test('hook: the project file tightens with no approval', (t) => {
   const f = fixture(); t.after(f.done);
+  f.org({ writePaths: held() });
   f.project({ forbiddenPaths: ['backend/legal/**'], secretPaths: ['config/prod/**'], levels: { '*': { 'package-install': 'forbidden' } }, writePaths: { herbie: { remove: ['api/**'] } } });
   assert.match(f.edit('backend/legal/terms.js').reason, /forbids changing/);
   assert.equal(f.edit('backend/a.js').decision, 'pass');

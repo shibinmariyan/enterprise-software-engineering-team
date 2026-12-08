@@ -276,11 +276,13 @@ const NEVER_LISTED = ['.git', '.claude', '.claude-plugin', '.agent-team', 'node_
 export const outsideList = (rel) => !rel || rel.startsWith('..') || rel.startsWith('docs/') || rel.startsWith('.agent-team/');
 
 /**
- * The file list of a ticket's plan: `{ file, sha, files: [{ mark, glob }], problems }`, or null when the ticket has no plan.
- * Read from lines of the form "- new: `path`" (also modify, delete, read-only) under the heading "## Files to change".
+ * The file list of a ticket's plan: `{ file, sha, files: [{ mark, glob, roles }], problems }`, or null when the ticket has no plan.
+ * Read from lines of the form "- new: `path` (role)" (also modify, delete, read-only) under the heading "## Files to change".
  * A path may be a pattern (`backend/tests/**`). A path that leaves the project, or reaches a folder no role may write, is a problem.
+ * The role in brackets is who writes the file: one name, or several with commas. With no brackets, `roles` is empty and the entry
+ * is open to every role that writes code. `roleNames` are the roles an entry may name; brackets that hold anything else are a problem.
  */
-export function planFiles(project, id, hash) {
+export function planFiles(project, id, hash, roleNames = null) {
   const rel = planOf(id), file = path.join(project, rel);
   if (!fs.existsSync(file)) return null;
   const text = fs.readFileSync(file, 'utf8'), lines = text.split('\n'), files = [], problems = [];
@@ -288,13 +290,16 @@ export function planFiles(project, id, hash) {
   for (const line of lines) {
     if (/^##\s/.test(line)) { inside = /^##\s+Files to change\b/i.test(line); continue; }
     if (!inside) continue;
-    const m = /^\s*[-*]\s*(new|modify|delete|read-only)\s*:\s*`([^`]+)`/i.exec(line);
+    const m = /^\s*[-*]\s*(new|modify|delete|read-only)\s*:\s*`([^`]+)`(?:\s*\(([^)]*)\))?/i.exec(line);
     if (!m) continue;
     const mark = m[1].toLowerCase(), glob = m[2].trim().replace(/^\.\//, '');
     if (!MARKS.includes(mark)) continue;
     const parts = glob.split('/');
     if (!glob || glob.startsWith('/') || parts.includes('..') || parts.some((p) => NEVER_LISTED.includes(p)) || /[\s\\]/.test(glob)) { problems.push(`\`${glob}\` cannot be approved: it leaves the project, or it reaches a folder no role may write`); continue; }
-    files.push({ mark, glob });
+    const roles = mark === 'read-only' || m[3] === undefined ? [] : [...new Set(m[3].split(/\s*(?:,|\band\b)\s*/i).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+    const unknown = roleNames ? roles.filter((r) => !roleNames.includes(r)) : [];
+    if (unknown.length || (m[3] !== undefined && mark !== 'read-only' && !roles.length)) { problems.push(`\`${glob}\` cannot be approved: the brackets after it must hold the role that writes the file (${(roleNames || []).join(', ')}), and they hold "${m[3].trim()}"`); continue; }
+    files.push({ mark, glob, roles });
   }
   // The whole plan is what the user approved: a change anywhere in it is a change to the plan.
   return { file: rel, sha: hash(text), files, problems };

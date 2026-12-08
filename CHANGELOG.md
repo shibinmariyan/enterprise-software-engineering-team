@@ -10,6 +10,13 @@
 - A ticket is the team's local record, not a ticket in Jira, ClickUp, Zoho Sprints or another system. Its id has two sources: the user gives it, or JARVIS reads it before the run through a connector the user set up. The pack ships no connector, and nothing is written back. `ticket new --source <name>` records where the id came from, and the tracker shows it.
 - The changed-file check leaves out `.agent-team/records/`, as it leaves out the run folder. A change there by a route the hook does not read is not detected.
 - A run started without `--ticket` is unchanged.
+- Changed: the roles that write code are no longer held to fixed folders. H.E.R.B.I.E., FRIDAY, KAREN and DUM-E had lists such as `backend/**` and `src/components/**`, which fitted one layout. In a default NestJS, Django, FastAPI or Next.js project, and in an Nx or Turborepo workspace, most files could be written by no role. Their write path is now `**` in `hooks/policy.json`, `run-config.json` and `pack.spec.json`.
+- New: an entry of the plan's file list names the role that writes the file, in brackets after the path. The hook refuses the file to every other role, and the run script checks it when the stage ends. The gate refuses a list whose brackets hold anything but a role that can write the file. An entry with no brackets is open to every role that writes code.
+- New: reserved paths (`reservedPaths`). Pipeline, container, deployment and repository tooling files are written by DUM-E only, wherever they sit. Each role's folder under `docs/` is written by that role only, and the rest of `docs/` by nobody. No role writes `.agent-team/`, `node_modules/`, `.engram/`, `.docs-cache/`, `.vscode/` or `.idea/`.
+- Changed: when stages work at the same time, a changed file that two of their roles could both have written belongs to the stage whose handoff lists it. A file no handoff lists fails the stage that ends last. A file two handoffs list fails the second.
+- A policy file can hold a role to folders again: remove `**` from its write paths and add the folders.
+- The role files and the orchestrator's skill no longer name folders. VISION records the layout in the project facts at onboarding.
+- Not changed, and listed in `LIMITATIONS.md`: the list of reserved files is fixed; nested build output is not ignored; a parent folder that holds several repositories is not supported.
 - One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - Every role may read the tracker and a ticket's status log, and JARVIS gives each role the ticket id. Only the run script writes them.

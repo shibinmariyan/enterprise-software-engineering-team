@@ -18,22 +18,7 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "infra/**",
-        "terraform/**",
-        "k8s/**",
-        "helm/**",
-        "deploy/**",
-        "docker/**",
-        ".github/workflows/**",
-        "Jenkinsfile",
-        ".azure-pipelines/**",
-        "azure-pipelines.yml",
-        "Dockerfile",
-        "docker-compose.yml",
-        ".gitignore",
-        ".editorconfig",
-        ".dockerignore",
-        "docs/deployment/**"
+        "**"
       ]
     },
     "edith": {
@@ -75,14 +60,7 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "frontend/**",
-        "web/**",
-        "client/**",
-        "apps/web/**",
-        "src/app/**",
-        "src/components/**",
-        "src/pages/**",
-        "public/**"
+        "**"
       ]
     },
     "griot": {
@@ -125,17 +103,7 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "backend/**",
-        "server/**",
-        "api/**",
-        "apps/api/**",
-        "src/modules/**",
-        "src/api/**",
-        "migrations/**",
-        "prisma/**",
-        "alembic/**",
-        "tests/unit/**",
-        "tests/integration/**"
+        "**"
       ]
     },
     "jocasta": {
@@ -177,13 +145,7 @@
         "vcs-remote": "gated"
       },
       "writePaths": [
-        "e2e/**",
-        "tests/e2e/**",
-        "playwright/**",
-        "cypress/**",
-        "tests/api/**",
-        "docs/test/**",
-        "docs/changes/*/results.md"
+        "**"
       ]
     },
     "orchestrator": {
@@ -482,6 +444,129 @@
     "(^|/)\\.(bashrc|zshrc|profile)$",
     "(^|/)\\.claude/",
     "(^|/)CLAUDE(\\.local)?\\.md$"
+  ],
+  "reservedPaths": [
+    {
+      "globs": [
+        ".github/**",
+        ".gitlab-ci.yml",
+        ".gitlab/ci/**",
+        "**/Jenkinsfile",
+        "**/Jenkinsfile.*",
+        "azure-pipelines.yml",
+        "azure-pipelines.yaml",
+        ".azure-pipelines/**",
+        "bitbucket-pipelines.yml",
+        ".circleci/**",
+        "**/Dockerfile",
+        "**/Dockerfile.*",
+        "**/*.dockerfile",
+        "**/.dockerignore",
+        "**/docker-compose.yml",
+        "**/docker-compose.yaml",
+        "**/docker-compose.*.yml",
+        "**/docker-compose.*.yaml",
+        "**/compose.yml",
+        "**/compose.yaml",
+        "**/*.tf",
+        "**/*.tf.json",
+        "**/*.hcl",
+        "infra/**",
+        "terraform/**",
+        "k8s/**",
+        "kubernetes/**",
+        "helm/**",
+        "charts/**",
+        "deploy/**",
+        "docker/**",
+        ".devcontainer/**",
+        ".husky/**",
+        ".githooks/**"
+      ],
+      "roles": [
+        "dum-e"
+      ],
+      "what": "a pipeline, container, deployment or repository tooling file"
+    },
+    {
+      "globs": [
+        "docs/deployment/**"
+      ],
+      "roles": [
+        "dum-e"
+      ],
+      "what": "a deployment document"
+    },
+    {
+      "globs": [
+        "docs/brd/**",
+        "docs/prd/**"
+      ],
+      "roles": [
+        "griot"
+      ],
+      "what": "a requirements document"
+    },
+    {
+      "globs": [
+        "docs/tdd/**",
+        "docs/lld/**",
+        "docs/changes/*/plan.md",
+        "docs/architecture/**",
+        "docs/adr/**"
+      ],
+      "roles": [
+        "vision"
+      ],
+      "what": "a design document or a ticket's plan"
+    },
+    {
+      "globs": [
+        "docs/database/**"
+      ],
+      "roles": [
+        "jocasta"
+      ],
+      "what": "a database document"
+    },
+    {
+      "globs": [
+        "docs/security/**"
+      ],
+      "roles": [
+        "edith"
+      ],
+      "what": "a security report"
+    },
+    {
+      "globs": [
+        "docs/test/**",
+        "docs/changes/*/results.md"
+      ],
+      "roles": [
+        "karen"
+      ],
+      "what": "a test document or a ticket's results"
+    },
+    {
+      "globs": [
+        "docs/**"
+      ],
+      "roles": [],
+      "what": "under docs/, where each role writes only its own files"
+    },
+    {
+      "globs": [
+        ".agent-team/**",
+        "**/node_modules/**",
+        ".engram/**",
+        ".docs-cache/**",
+        ".vscode/**",
+        ".idea/**"
+      ],
+      "roles": [],
+      "what": "the pack's own record, a tool's cache or an installed package"
+    }
   ],
   "secretPaths": [
     "(^|[\\s/])(\\.env(\\.[\\w.-]+)?|\\.envrc|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key|keystore|jks|ppk|kdbx|crt|cer|der|tfvars|tfstate)(\\.backup)?|\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.htpasswd|\\.vault-token|[\\w.-]*credentials(\\.(json|ya?ml|toml|ini|txt|csv|xml|properties))?|[\\w.-]*secrets?(\\.[\\w-]+)*\\.(json|ya?ml|toml|env|txt|ini|properties)|service[-_]?account[\\w.-]*\\.json|kubeconfig)$",

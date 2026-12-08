@@ -19,7 +19,8 @@ const idle = project();
 
 test('A01 with no run, the main session is not checked', () => passed(idle.bash('main', 'ls')));
 test('A02 with no run, a role is still held to its write paths', () => {
-  denied(idle.hook('herbie', 'Write', { file_path: idle.file('apps/expense-api/src/x.ts'), content: 'x' }), /outside this role's write paths/);
+  denied(idle.hook('edith', 'Write', { file_path: idle.file('apps/expense-api/src/x.ts'), content: 'x' }), /outside this role's write paths/);
+  denied(idle.hook('herbie', 'Write', { file_path: idle.file('docs/security/x.md'), content: 'x' }), /Only edith writes it/);
 });
 
 // ---------- A light run, up to the backend stage ----------
@@ -75,8 +76,32 @@ test('A16 herbie may run the project tests', () => passed(p.bash('herbie', 'npm 
 test('B1 herbie may read a project file with the Read tool', () => passed(p.hook('herbie', 'Read', { file_path: p.file('backend/src/approvals/approval.service.js') })));
 test('B2 herbie may search the code', () => passed(p.bash('herbie', 'grep -rn status backend/src')));
 test('B5 karen may run a filtered test', () => passed(p.bash('karen', 'npm test -- --testPathPattern=approvals')));
-test('A17 herbie may not write an app folder outside its paths, absent an approved override', () => {
-  denied(p.hook('herbie', 'Write', { file_path: p.file('apps/expense-api/src/limit.ts'), content: 'x' }), /outside this role's write paths/);
+test('A17 a role that writes code is not held to folders: any layout is written, and the fixed limits still hold', () => {
+  for (const file of ['apps/expense-api/src/limit.ts', 'src/users/users.service.ts', 'app/main.py', 'orders/views.py', 'libs/shared/src/index.ts', 'tsconfig.json'])
+    for (const role of ['herbie', 'friday', 'karen', 'dum-e']) passed(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
+  assert.notEqual(p.hook('herbie', 'Write', { file_path: p.file('../outside/x.ts'), content: 'x' }).decision, 'pass', 'outside the project is still asked about');
+  denied(p.hook('herbie', 'Write', { file_path: p.file('.env'), content: 'x' }));
+  denied(p.hook('herbie', 'Write', { file_path: p.file('.claude/settings.json'), content: 'x' }));
+});
+const KEPT = /Only dum-e writes it/;
+test('A17b pipeline, container and deployment files are written by dum-e only, wherever they sit', () => {
+  for (const file of ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.gitlab-ci.yml', 'Jenkinsfile', 'services/api/Jenkinsfile', 'azure-pipelines.yml', '.circleci/config.yml', 'Dockerfile', 'apps/api/Dockerfile', 'apps/api/Dockerfile.prod', 'compose.yaml', 'apps/api/docker-compose.dev.yml', 'infra/main.tf', 'modules/vpc/main.tf', 'k8s/api.yaml', 'charts/api/values.yaml', '.husky/pre-commit', 'docs/deployment/EXP-7.md']) {
+    for (const role of ['herbie', 'friday', 'karen']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), KEPT);
+    passed(p.hook('dum-e', 'Write', { file_path: p.file(file), content: 'x' }));
+  }
+  for (const command of ['echo x > .github/workflows/ci.yml', "sed -i 's/a/b/' apps/api/Dockerfile", 'rm -r infra', 'cp a.yml k8s/api.yaml', 'touch .husky/pre-commit']) denied(p.bash('herbie', command), KEPT);
+  // An ordinary YAML or config file is not a pipeline file: a developer writes it.
+  for (const file of ['openapi.yaml', 'src/main/resources/application.yml', 'config/locales/en.yml', 'pnpm-workspace.yaml', 'src/infrastructure/db.ts']) passed(p.hook('herbie', 'Write', { file_path: p.file(file), content: 'x' }));
+});
+test('A17c each role\'s documents stay its own, and no role writes the pack\'s records, a tool cache or an installed package', () => {
+  for (const [file, owner] of [['docs/prd/EXP-7.md', 'griot'], ['docs/lld/EXP-7.md', 'vision'], ['docs/adr/0001.md', 'vision'], ['docs/database/EXP-7.md', 'jocasta'], ['docs/security/EXP-7.md', 'edith'], ['docs/changes/EXP-7/plan.md', 'vision'], ['docs/test/EXP-7.md', 'karen'], ['docs/changes/EXP-7/results.md', 'karen']]) {
+    for (const role of ['herbie', 'friday', 'karen', 'dum-e'].filter((r) => r !== owner)) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), new RegExp(`Only ${owner} writes it`));
+    passed(p.hook(owner, 'Write', { file_path: p.file(file), content: 'x' }));
+  }
+  for (const file of ['docs/INDEX.md', 'docs/changes/INDEX.md', 'docs/changes/EXP-7/record.md', 'docs/api/orders.md', 'node_modules/left-pad/index.js', 'apps/api/node_modules/x/index.js', '.engram/graph.json', '.docs-cache/x.md', '.vscode/tasks.json', '.agent-team/records/TRACKER.md'])
+    for (const role of ['herbie', 'friday', 'karen', 'dum-e']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
+  denied(p.bash('herbie', 'echo x > docs/security/EXP-7.md'), /Only edith writes it/);
+  denied(p.bash('herbie', 'echo x > node_modules/left-pad/index.js'), /No role writes it/);
 });
 test('A18 herbie may write inside its paths', () => passed(p.hook('herbie', 'Write', { file_path: p.file('backend/src/approvals/limit.js'), content: 'x' })));
 test('A19 a role may not read a secret file', () => denied(p.hook('herbie', 'Read', { file_path: p.file('.env') }), /secret-access/));
@@ -395,7 +420,7 @@ for (const command of ['echo x > docs/security/EXP-7.md', 'cp docs/security/a.md
   test(`F10 a reviewer's write inside its paths, outside the project, or in an ignored folder is not refused for its path: \`${command}\``, () => assert.doesNotMatch(p.bash('edith', command).reason || '', OUTSIDE));
 test('F10 herbie may write inside its own paths through the shell', () => {
   for (const command of ["sed -i 's/1.2.0/1.3.0/' backend/package.json", 'echo x > backend/src/approvals/limit.js', 'rm backend/src/receipts/receipt.controller.js']) assert.doesNotMatch(p.bash('herbie', command).reason || '', OUTSIDE);
-  denied(p.bash('herbie', 'echo x > frontend/src/a.ts'), OUTSIDE);
+  assert.doesNotMatch(p.bash('herbie', 'echo x > apps/expense-api/src/a.ts').reason || '', OUTSIDE);
 });
 
 // ---------- The review by another role is required (proof `review`) ----------

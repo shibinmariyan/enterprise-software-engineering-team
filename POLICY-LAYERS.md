@@ -24,6 +24,7 @@ No file can change these:
 - A level can only be raised (`allowed` → `gated` → `forbidden`). The one exception is `package-install`, which may be lowered to `allowed`.
 - `secret-access` and `privilege-change` stay forbidden. `deploy`, `publish`, `vcs-remote`, `spend`, `database` and `network` stay gated or stricter.
 - A role that does not write code today cannot be given write paths. JARVIS cannot be given any.
+- The files reserved for one role stay reserved: pipeline, container and deployment files for DUM-E, and each role's own folder under `docs/`. No write path reaches them for another role.
 - A new write path cannot start with a wildcard, leave the project, or reach `.git`, `.claude`, `.claude-plugin`, `.agent-team`, `node_modules`, a secret path or a protected path.
 - No member of the team may change a policy file or approve a request.
 
@@ -40,7 +41,7 @@ Every key except `version` is optional.
     "herbie": { "network": "forbidden" }
   },
   "writePaths": {
-    "herbie": { "add": ["apps/expense-api/**"], "remove": ["api/**"] }
+    "herbie": { "remove": ["**"], "add": ["apps/expense-api/**"] }
   },
   "forbiddenPaths": ["backend/legal/**"],
   "secretPaths": ["config/prod/**"],
@@ -56,6 +57,14 @@ Every key except `version` is optional.
 | `forbiddenPaths` | paths no role may change | tightens |
 | `secretPaths` | paths treated as secret files: no read, no edit | tightens |
 | `protectedBranches` | more branches JARVIS may not commit on | tightens |
+
+### Write paths
+
+The four roles that write code (`herbie`, `friday`, `karen`, `dum-e`) have one write path in the pack, `**`: they are not held to folders, because a project's layout is its own. Their limits are the approved file list, the reserved files and the fixed floor.
+
+To hold one of them to folders, remove `**` and add the folders. Removing tightens and needs no approval. An addition in the project file is a request, as before. A role whose list is empty can write nothing.
+
+The other roles write only their own folders under `docs/`.
 
 Roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`, `orchestrator` (JARVIS).
 
@@ -88,7 +97,7 @@ Fix the file, or remove it, and the team works again.
 
 1. In a test project, create `agent-team.policy.json` with `{"version":1,"forbiddenPaths":["backend/legal/**"]}` and run `show`. It lists one tightening.
 2. Start a run and ask for a change under `backend/legal/`. The hook refuses the edit.
-3. Add `"writePaths":{"herbie":{"add":["apps/expense-api/**"]}}` and run `show`. It lists one request, not in effect.
+3. Add `"writePaths":{"herbie":{"remove":["**"],"add":["apps/expense-api/**"]}}` and run `show`. It lists one tightening and one request, not in effect. Until you approve, H.E.R.B.I.E. can write nothing.
 4. Run `approve`, type `yes`, run `show` again. The request is now in effect.
 5. Add `"levels":{"herbie":{"secret-access":"allowed"}}`. `show` reports a problem and the team is blocked until you remove it.
 
