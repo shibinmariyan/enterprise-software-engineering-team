@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0-pre.2
 
+- Version number: this release was first numbered 0.4.1-pre.1 on `main`. No tag of that number was made. It is renumbered 0.4.0-pre.2, because the next stable version is 0.4.0.
 - New: tickets and a board. `ticket new` makes a ticket, and `start --ticket <id>` records a run under it. The run script sets the ticket's status when a stage begins or ends, at an approval, at the commit, and when the run is accepted or stopped. Each change is one line in `.agent-team/records/tickets/<id>/status.jsonl`.
 - New: `.agent-team/records/TRACKER.md` is generated from the status logs after every change. `board` prints the state of all tickets in at most 15 lines and writes nothing; `board --rebuild` writes the tracker again.
 - New: by hand a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`. `ticket close` closes a ticket that is `DONE`, `ABORTED` or `NEW`.
@@ -11,9 +12,6 @@
 - One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - 17 new tests in `tests/regression/tickets.test.mjs`.
-
-## 0.4.1-pre.1
-
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.

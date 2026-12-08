@@ -430,7 +430,7 @@ If `show` reports a problem, the team is blocked until you fix or remove the fil
 
 ## Measured results
 
-These are the results for this version, 0.4.1-pre.1.
+These are the results for this version, 0.4.0-pre.2.
 
 | Check | Result |
 |---|---|
@@ -445,7 +445,7 @@ These are the results for this version, 0.4.1-pre.1.
 
 The ones most likely to affect you:
 
-- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.1-pre.1. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Measured results](#measured-results) says what has been run.
+- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Measured results](#measured-results) says what has been run.
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.

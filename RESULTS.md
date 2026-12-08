@@ -2,7 +2,7 @@
 
 This page records, for each version, what happened when the team was run on a real request and what it cost. A version's section holds only runs made on that version. The automated tests are described in [README.md](README.md#tests).
 
-## 0.4.1-pre.1
+## 0.4.0-pre.2
 
 No live run has been made on this version, and no token use has been measured.
 
