@@ -9,11 +9,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasSecret } from './secrets.mjs';
+import { effective, viewOfPolicy, packPolicy, report } from './policy-layers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
 const project = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const runsDir = path.join(project, '.agent-factory', 'runs', cfg.pack);
+// The policy layers (policy-layers.mjs): the same files the hook reads, so the changed-file check and the hook agree on write paths and forbidden paths.
+// A copy of the pack with no hook policy has no layers.
+const layerBase = packPolicy(here);
+const layers = layerBase ? effective(viewOfPolicy(layerBase), cfg.pack, project) : null;
+if (layers && !layers.problems.length) {
+  for (const [role, r] of Object.entries(cfg.roles)) if (Array.isArray(layers.view.roles[role]?.writePaths)) r.writePaths = layers.view.roles[role].writePaths;
+  cfg.forbiddenPaths = layers.view.forbiddenPaths;
+}
 const activeFile = path.join(runsDir, 'ACTIVE');
 const SKIP_DIRS = new Set(['.git', 'node_modules']);
 // Tool-output folders the pack declared (D47): `<folder>/**` skips one folder, `**/<name>/**` every folder with that name.
@@ -488,6 +497,7 @@ const commands = {
     } catch (e) { console.log(`Note: .agent-factory/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
     console.log(`Sandbox at start: ${sandbox.state} (${sandbox.why}).`);
     console.log(`Run ${id} started.\nRun folder: ${path.relative(project, dir).split(path.sep).join('/')}\nStages: ${cfg.stages.map((s) => s.id).join(' -> ')}`);
+    if (layers?.active) console.log(`Policy layers in effect: ${layers.notes.length} change(s), ${layers.pending.length} request(s) waiting for the user's approval. Run \`policy\` to list them, and tell the user about any request that is waiting.`);
     if (tier) commands.models(tier);
   },
   begin(...ids) {
@@ -735,6 +745,11 @@ const commands = {
     else console.log(out.models.mismatches.length ? `  Model check: ${out.models.mismatches.length} difference(s) from the recorded choice. Show the user each one:\n${out.models.mismatches.map((m) => `    ${m}`).join('\n')}` : `  Model check: every role ran on the tier recorded for it (${Object.entries(out.models.chosen).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     console.log(`Written to ${path.relative(project, path.join(run.dir, 'usage.json')).split(path.sep).join('/')}`);
   },
+  policy() {
+    if (!layers) { console.log('This copy of the pack has no hook policy, so no policy layers apply.'); return; }
+    console.log(report(layers, cfg.pack));
+    if (layers.problems.length) process.exit(1);
+  },
   status() {
     const run = current();
     console.log(`Run ${run.id}: ${run.state.status}`);
@@ -748,4 +763,5 @@ const commands = {
 
 const [command, ...args] = process.argv.slice(2);
 if (!command || !Object.hasOwn(commands, command)) fail(`Usage: run.mjs <${Object.keys(commands).join(' | ')}> [arguments]`, 64);
+if (layers?.problems.length && command !== 'policy') fail(`A policy layer file has a problem, so the run script stops until the user fixes it:\n${layers.problems.map((p) => `  - ${p}`).join('\n')}`);
 try { commands[command](...args); } catch (e) { fail(`The run record could not be read or written: ${e.message}`); }

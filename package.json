@@ -28,11 +28,15 @@
     "hooks",
     "PACK-README.md",
     "GOVERNANCE.md",
+    "POLICY-LAYERS.md",
     "SECURITY.md",
     "CHANGELOG.md",
     "pack.spec.json"
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "scripts": {
+    "test": "node --test tests/"
   }
 }

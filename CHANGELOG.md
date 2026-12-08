@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`.
+- This change was made directly in the pack and is not yet in Agent Factory. Do not regenerate the pack over it.
+
 ## 0.4.0-pre.1
 
 - Generated from `pack.spec.json` with Agent Factory 0.1.0, catalog 0.1.0.

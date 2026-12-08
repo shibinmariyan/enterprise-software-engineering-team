@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeClassifier, segments, normalise, pathWords, couldBe, hasSubstitution, writeTargets } from './classify.mjs';
+import { effective, mergedPolicy, viewOfPolicy, PROJECT_FILE } from '../skills/enterprise-software-engineering-team/scripts/policy-layers.mjs';
 
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead']);
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -43,6 +44,10 @@ const MAIN_SHELL = /^(cat|head|tail|grep|egrep|fgrep|rg|wc|ls|stat|file|diff|cmp
 const REDIRECT = /(^|[^0-9&])>(?!&)|[0-9]>(?!&[0-9]|\s*\/dev\/null)|<\(|\btee\b/;
 const MAIN_EDIT = 'During a run the main session changes no file with a file tool, except `plan.md`, `decisions.md`, `commit-msg.md` and the notes the run script reads (`notes/skip.md`, `notes/flag-<stage>.md`) in the run folder. A change to a project file goes to the role that owns it.';
 const STAGES = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(add|stage)(\s|$)/;
+// The policy layers (see scripts/policy-layers.mjs). The project's file may be read by anyone and changed by no member of the team; an approval is the user's.
+const LAYER_FILE = new RegExp(`(^|[\\s/=>:])${PROJECT_FILE.replace(/\./g, '\\.')}(\\s|$)`);
+const LAYER_APPROVE = /policy-layers\.mjs\s+approve\b/;
+const LAYER_TEXT = 'The policy files (`agent-team.policy.json` in the project, and those under `~/.agent-factory/policy/`) are the user\'s. No member of the team changes them or approves a request in them.';
 const COMMITS = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(commit|merge|cherry-pick|revert|am)(\s|$)/;
 
 /** Decides one call. Pure: no file access. `run` is the active run id or null. `state` is the run's record and the current branch, read by the caller when the pack limits commits. Returns { decision, reason, categories, caller } or null to pass. */
@@ -99,6 +104,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   } else if (EDIT_TOOLS.has(tool)) {
     cats.add('local-write');
     const r = rel(args.file_path ?? args.notebook_path ?? '');
+    const abs = real(path.resolve(projectDir, String(args.file_path ?? args.notebook_path ?? '')));
+    if (policy.layers && (abs === policy.layers.dir || abs.startsWith(`${policy.layers.dir}${path.sep}`))) return deny(LAYER_TEXT);
     // The main session changes no file during a run (D67). Its own notes in the run folder are the exception, checked below.
     if (caller === 'orchestrator' && run && !r.startsWith(runBase)) return deny(MAIN_EDIT);
     if (!r || r.startsWith('..')) {
@@ -150,6 +157,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
       return abs === stateDir || abs.startsWith(`${stateDir}${path.sep}`);
     };
     const touchesRun = named.some((w) => reachesRun(w) || couldBe(w.split('/').pop(), 'run.mjs'));
+    if (LAYER_APPROVE.test(plain)) return deny(LAYER_TEXT);
     if (touchesRun && caller !== 'orchestrator') return deny('A role does not run the pack\'s run script or touch the run folder through the shell.');
     // A role's command substitution would run before the hook could read what it gives. Refused, not asked: the user cannot see it either.
     if (caller !== 'orchestrator' && hasSubstitution(String(args.command ?? ''))) return deny('A role\'s shell command may not hold a command substitution (`$(...)` or backticks): the hook cannot read what it would give. Run the inner command on its own first, then use its result.');
@@ -171,6 +179,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     for (const seg of segments(shown)) {
       const n = normalise(seg).text;
       if (CLAUDE_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny('`CLAUDE.md` and `CLAUDE.local.md` are the user\'s. No member of the team changes, moves or deletes them.');
+      if (LAYER_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny(LAYER_TEXT);
     }
     if (policy.commit && GIT_SETS.test(plain)) return deny('Git settings and the commit identity are the user\'s. Do not set or pass them. If a commit fails because no identity is set, stop and tell the user.');
     // During a run the commit is the run script's: it stages what the receipts list and nothing else. Outside a run the rule below still holds for a role.
@@ -297,12 +306,21 @@ function main() {
     const packRoot = fs.realpathSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
     const home = os.homedir();
     const packRoots = [packRoot, ...(home && packRoot.startsWith(`${home}/`) ? ['~', '$HOME', '${HOME}'].map((h) => h + packRoot.slice(home.length)) : [])];
-    const d = decide(policy, input, fs.realpathSync(projectDir), run, realParent, state, packRoots);
+    // The policy layers: the organisation's file, the project's file and the user's approvals, applied over the pack's own policy.
+    // A layer file that cannot be read or breaks a rule blocks every call the pack governs, and names the problem.
+    const eff = effective(viewOfPolicy(policy), policy.pack, projectDir);
+    const args = [input, fs.realpathSync(projectDir), run, realParent, state, packRoots];
+    let d;
+    if (eff.problems.length) {
+      d = decide(policy, ...args);
+      if (d) d = { ...d, decision: 'deny', reason: `A policy layer file has a problem, so ${policy.pack} blocks the call until the user fixes it: ${eff.problems.slice(0, 3).join(' | ')}${eff.problems.length > 3 ? ` | and ${eff.problems.length - 3} more` : ''}. The run script's \`policy\` command lists all of it.` };
+    } else d = decide(mergedPolicy(policy, eff), ...args);
     if (!d) return;
     if (run) {
       audit(path.join(runsDir, run), {
         time: new Date().toISOString(), caller: d.caller, tool: input.tool_name, categories: d.categories, decision: d.decision,
         input: crypto.createHash('sha256').update(JSON.stringify(input.tool_input ?? null)).digest('hex'),
+        ...(eff.hash ? { policy: eff.hash } : {}),
       });
     }
     if (d.decision !== 'pass') say(d.decision, d.reason);
