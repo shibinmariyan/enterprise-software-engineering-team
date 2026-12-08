@@ -2,6 +2,12 @@
 
 This page records, for each version, what happened when the team was run on a real request and what it cost. A version's section holds only runs made on that version. The automated tests are described in [README.md](README.md#tests).
 
+## 0.4.0
+
+No live run has been made on this version, and no token use has been measured. The files of the team are those of 0.4.0-pre.2.
+
+The automated tests of the hook and the run script pass, 304 of 304 (`npm test`). They show that a rule answers as written, not how a live run behaves.
+
 ## 0.4.0-pre.2
 
 No live run has been made on this version, and no token use has been measured.

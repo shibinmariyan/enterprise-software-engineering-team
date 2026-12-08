@@ -2,11 +2,11 @@
 
 This page lists what the team does not do, does not check, or has not been tested for. Read it before you rely on a run. [PACK-README.md](PACK-README.md) has the general limitations and the table of controls, and [GOVERNANCE.md](GOVERNANCE.md) has the label and the test behind every claim.
 
-This is a pre-release, and no run has reached a commit yet. [README.md](README.md#results-for-this-version) says what has been run.
+This is version 0.4.0, the long-term support version, and no run has reached a commit on it yet. [README.md](README.md#results-for-this-version) says what has been run.
 
 ## Setup and environment
 
-- **No role is held to fixed folders.** A role that writes code may write any project file that the fixed limits allow: the approved file list, the files reserved for DUM-E, each role's own documents, and the paths no role writes ([README.md](README.md#who-may-write-what)). To hold a role to folders, remove `**` from its write paths in a policy file and add the folders ([POLICY-LAYERS.md](POLICY-LAYERS.md)).
+- **No developer role is held to fixed folders.** KAREN is held to test files, told by name or folder. A role that writes code may write any project file that the fixed limits allow: the approved file list, the files reserved for DUM-E, each role's own documents, and the paths no role writes ([README.md](README.md#who-may-write-what)). To hold a role to folders, remove `**` from its write paths in a policy file and add the folders ([POLICY-LAYERS.md](POLICY-LAYERS.md)).
 - **One repository at a time.** Start a run in the top folder of one git repository. In a folder that holds several repositories, or in a folder below the top of one, `start` stops and names the folder to open. A repository inside the project (a second clone, a submodule) is not written by any role: the hook refuses the write, and the run script fails a stage that changed a file there. Work that spans two repositories needs a run in each.
 - **Pipeline files stay with DUM-E; the rest of the reserved list can be adjusted.** A policy file can keep more paths for a role, and can take a container or deployment path off the list when your project uses that name for application code, for example `deploy/` or `docker/` ([POLICY-LAYERS.md](POLICY-LAYERS.md#reserved-paths)). Pipeline and repository tooling files (`.github/`, GitLab, Jenkins, Azure, Bitbucket and CircleCI files, `.devcontainer/`, `.husky/`, `.githooks/`) cannot be taken off. A pipeline file kept under a name the list does not know is not reserved until a policy file adds it.
 - **Nested build output is left out only when git ignores it.** A changed file that your `.gitignore` covers, at any depth, is not counted as part of a stage's change, because no commit takes it. `apps/api/dist/` in a workspace is such a file when `dist` is ignored. A build folder that git does not ignore is still reported and fails the stage: add it to `.gitignore`. A file kept for a role, a forbidden path and a file git already tracks are always counted. A role could add a line to `.gitignore`; that change is itself a changed file, and after the plan is approved it must be on the file list.
@@ -22,6 +22,8 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
   - **ASI05.b: a role runs a command no pattern recognises, or code it wrote.** Not stopped. A developer role writes code and runs tests, and the test run executes that code.
   - **ASI05.c: a role makes code run later, outside the run.** Detected for `.git/config` and `.git/hooks/`, not prevented, and not checked for any other route.
   - What limits both is the host's sandbox, and only as far as it limits where a command can write. A run does not begin outside it unless you run `allow-unsandboxed --by <name>`; if you do, nothing limits them for that run.
+
+- **KAREN's test files are told by name or folder.** She writes a file with a test's name (such as `*.spec.*`, `*.test.*`, `test_*.py`) or in a test folder (such as `e2e/`, `tests/`, `__tests__/`), and the hook refuses her any other file. A project that names its tests another way adds the path for her in a policy file. A file that has a test's name and holds application code is not told apart.
 
 ## Tickets, the board and the file list
 

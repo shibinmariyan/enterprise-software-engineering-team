@@ -6,7 +6,7 @@ JARVIS, the orchestrator of a software engineering team, takes one development r
 - **Input:** A development request in plain language, optionally with a ticket id and the name of a branch to stay on.
 - **Output:** The code change committed on a local task branch, a security review, a QA result, and a short summary of what was done, what was left out and why.
 - **Shape:** team (8 roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`). Requirements, architecture, database design, implementation, security review and QA need separate permissions and separate context: reviewers must not be able to change the code they judge, developers must not write each other's files, and the architect and the database architect must each read the existing system without being shaped by the other.
-- **Version:** 0.4.0-pre.2 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
+- **Version:** 0.4.0 (long-term support) · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
 
 ## Before you install
 

@@ -72,7 +72,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
   const runBase = `.agent-team/runs/${policy.pack}/`;
-  // Where a role may write. The four roles that write code are not held to folders: a project's layout is its own, and a fixed
+  // Where a role may write. Three of the roles that write code are not held to folders (karen is held to test files): a project's layout is its own, and a fixed
   // list of folders fits one layout only. Their limits are the project folder, the paths below, and the approved file list.
   // The roles that write documents keep their folders under docs/.
   const outsidePaths = (r, dir = false) => (who.writePaths && !who.writePaths.some((g) => globToRegExp(g).test(r) || (dir && globToRegExp(g).test(`${r}/x`)))

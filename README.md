@@ -116,7 +116,7 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 303 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 304 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -142,7 +142,7 @@ The pack has standards skills for those stacks only. On another stack the roles 
 | FRIDAY | Frontend engineer | frontend code, in any folder: the files the approved list gives it, and no reserved path |
 | D.U.M.-E | DevOps and cloud architect; writes infrastructure and pipeline files and applies nothing | pipeline, container and deployment files, which are reserved to this role, and the files the approved list gives it |
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; told not to change application code | her own end-to-end and API tests, `docs/test/`, `docs/changes/<ticket-id>/results.md`. The hook refuses her a file the approved list gives to another role |
+| KAREN | QA engineer; changes no application code | test files in any folder (by name, such as `*.spec.*` and `test_*.py`, or in a folder such as `e2e/` or `tests/`), `docs/test/`, `docs/changes/<ticket-id>/results.md`. The hook refuses her any other file |
 
 - **Roles that write code never review it.** E.D.I.T.H. checks each change against the ten OWASP Top 10:2025 categories, reports a finding with severity, file and line, and blocks a pass on any critical, high or medium finding.
 - **Each role runs on a model level, not a named model.** Design and review roles run on JARVIS's own tier, never above Opus. Build roles run one tier lower, never below Sonnet. During a run the hook refuses a role started on any other tier.
@@ -308,13 +308,13 @@ These are the first three steps in [the design note](docs/design/records-folder.
 
 - **Separate subagents.** Each role has its own tool list. No role has the Agent tool, so none can start another subagent.
 - **A policy hook on every tool call.** It works without the model's cooperation. It refuses a file edit the role may not make (see [Who may write what](#who-may-write-what)), secret files, `.claude/` folders and changes to `CLAUDE.md`. It asks you before a shell command in a gated category (network, package install, database, deploy, remote git). Where nobody can answer, it refuses.
-- **The author never reviews its own work.** E.D.I.T.H. cannot change the code she judges: she writes only `docs/security/`. KAREN is told not to change application code, and the hook refuses her a file the approved list gives to another role. The commit is refused until QA has passed, and on `main` or `master`.
+- **The author never reviews its own work.** E.D.I.T.H. cannot change the code she judges: she writes only `docs/security/`. KAREN writes only test files and her own documents; the hook refuses her application code. A test file is told by its name or folder, so a project that names its tests another way adds the path in a policy file. The commit is refused until QA has passed, and on `main` or `master`.
 - **Prompt injection is limited, not prevented.** Roles are told to treat files and tool output as data, which is an instruction. The hook and your host's permission prompt limit what an injected instruction can do.
 - **The hook matches command text.** A command written to hide what it does can bypass it. Turn on the host's sandbox: it limits where a shell command can write. It does not protect files inside your project.
 
 ### Who may write what
 
-No role is held to fixed folders such as `backend/` or `src/components/`. A project's layout is its own, and the limits below do not depend on it: they are the same in a plain repository, in an Nx or Turborepo workspace, and in a framework's default layout. This is checked by the automated tests of the hook and the run script, not yet by a live run.
+No developer role is held to fixed folders such as `backend/` or `src/components/`. A project's layout is its own, and the limits below do not depend on it: they are the same in a plain repository, in an Nx or Turborepo workspace, and in a framework's default layout. This is checked by the automated tests of the hook and the run script, not yet by a live run. KAREN is the exception: she gives the QA verdict, so the hook holds her to test files, told by name or folder, and refuses her application code.
 
 | Limit | What it means | Checked by |
 |---|---|---|
@@ -418,13 +418,13 @@ If `show` reports a problem, the team is blocked until you fix or remove the fil
 
 ## Results for this version
 
-These are the results for this version, 0.4.0-pre.2.
+These are the results for this version, 0.4.0.
 
 | Check | Result |
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 303 of 303 pass |
+| Automated tests of the hook and the run script (`npm test`) | 304 of 304 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 2 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -433,7 +433,7 @@ These are the results for this version, 0.4.0-pre.2.
 
 The ones most likely to affect you:
 
-- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
+- **No run has reached a commit yet.** This is version 0.4.0, the long-term support version: security fixes for one year, until 2027-12-09 ([SECURITY.md](SECURITY.md#supported-versions)). It is shown by automated tests only. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
 - **A role that writes code is not held to folders.** It may write any project file that is not reserved, secret or protected, and, once a plan with a file list is approved, only what the list gives it. On the light path there is no list. A policy file can keep a path for a role.
 - **A change to the run's records or to git's hook files is detected, not prevented.** The run stops until you run `clear-tamper`.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
@@ -455,7 +455,7 @@ npm test
 | Tests | Count | What they run |
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 29 | The organisation, project and approval files, against the real hook and run script |
-| `tests/regression/team-pack.test.mjs` | 130 | The hook and the run script, case by case: who may write what, secrets, gates, the changed-file check, the review stage, the commit step |
+| `tests/regression/team-pack.test.mjs` | 131 | The hook and the run script, case by case: who may write what, secrets, gates, the changed-file check, the review stage, the commit step |
 | `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
 | `tests/regression/ownership.test.mjs` | 13 | Git-ignored build output, a second repository inside the project, where a run may start, reserved paths from a policy file, protected paths through the shell, the role an entry of the file list names, the refusal of a list with a wrong role, and stages that work at the same time each owning the files their handoff lists |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |

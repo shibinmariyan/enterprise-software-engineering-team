@@ -66,7 +66,9 @@ Every key except `version` is optional.
 
 ### Write paths
 
-The four roles that write code (`herbie`, `friday`, `karen`, `dum-e`) have one write path in the pack, `**`: they are not held to folders, because a project's layout is its own. Their limits are the approved file list, the reserved files and the fixed floor.
+Three roles that write code (`herbie`, `friday`, `dum-e`) have one write path in the pack, `**`: they are not held to folders, because a project's layout is its own. Their limits are the approved file list, the reserved files and the fixed floor.
+
+`karen` gives the QA verdict, so she is held to test files, in any folder: `*.test.*`, `*.spec.*`, `*.e2e.*`, `*.e2e-spec.*`, `*.cy.*`, `test_*.py`, `*_test.py`, `*_test.go`, `conftest.py`, `playwright.config.*` or `cypress.config.*`, or a file in a folder named `e2e`, `tests`, `test`, `__tests__`, `cypress` or `playwright`. If your project names its tests another way, add the path for her here.
 
 To hold one of them to folders, remove `**` and add the folders. Removing tightens and needs no approval. An addition in the project file is a request, as before. A role whose list is empty can write nothing.
 

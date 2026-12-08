@@ -1070,7 +1070,7 @@
     "name": "enterprise-software-engineering-team",
     "owner": "enterprise-software-engineering-team maintainers",
     "repository": "shibinmariyan/enterprise-software-engineering-team",
-    "version": "0.4.0-pre.2"
+    "version": "0.4.0"
   },
   "job": {
     "input": "A development request in plain language, optionally with a ticket id and the name of a branch to stay on.",
@@ -3691,7 +3691,25 @@
         "Edit"
       ],
       "writePaths": [
-        "**"
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/*.e2e.*",
+        "**/*.e2e-spec.*",
+        "**/*.cy.*",
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/*_test.go",
+        "**/conftest.py",
+        "**/e2e/**",
+        "**/tests/**",
+        "**/test/**",
+        "**/__tests__/**",
+        "**/cypress/**",
+        "**/playwright/**",
+        "**/playwright.config.*",
+        "**/cypress.config.*",
+        "docs/test/**",
+        "docs/changes/*/results.md"
       ]
     },
     {

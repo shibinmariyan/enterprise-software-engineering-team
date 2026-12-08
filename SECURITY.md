@@ -6,11 +6,10 @@ This page says which versions get security fixes, how to report a vulnerability,
 
 | Version | Security fixes |
 |---|---|
-| The `0.4.x` line, from 0.4.0 | yes, for one year from the day 0.4.0 is released |
-| The latest pre-release (see [CHANGELOG.md](CHANGELOG.md)), until 0.4.0 is released | yes |
-| Any earlier release | no; update to the latest |
+| The `0.4.x` line, from 0.4.0 | yes, until 2027-12-09 |
+| Any earlier release, every pre-release included | no; update to the latest `0.4.x` |
 
-Version 0.4.0 is the long-term support line. It is not released yet: every release so far is a pre-release. When it is released, its date and the last day of support are written here.
+Version 0.4.0 is the long-term support line. It was released on 2026-12-09, and its last day of support is 2027-12-09. It is kept on the branch `release/0.4.0`, and each `0.4.x` version has a tag.
 
 During the year, a security fix for the `0.4.x` line is published as a new `0.4.x` version; update to the latest of them. The support covers security fixes only, not new features, and the project has one maintainer, so there is no guaranteed response time.
 
@@ -133,7 +132,7 @@ What it does to limit the effect:
 The open limits:
 
 - Command matching can be bypassed. The hook reads the command text. A command written to hide what it does can avoid the match. The hook asks for approval on some forms that hide a command (inline code, a nested shell), but it cannot catch every form.
-- An injected developer role can still write harmful code in a file it may write. The hook limits which files a developer writes, not what it writes. No role is held to fixed folders, so in a run with no approved file list that is any project file outside the reserved, secret and protected paths. Only review and your own reading of the diff stand between that code and a commit.
+- An injected developer role can still write harmful code in a file it may write. The hook limits which files a developer writes, not what it writes. No developer role is held to fixed folders, so in a run with no approved file list that is any project file outside the reserved, secret and protected paths. Only review and your own reading of the diff stand between that code and a commit.
 - Reviewer detection has not been measured. Nobody has measured how often E.D.I.T.H. or KAREN notice an injection, a planted instruction or harmful code. Do not assume they will.
 - The run script detects a skipped or failed step. It does not stop a model that decides not to run it.
 
