@@ -25,7 +25,11 @@
 - New: Part B has a column that says whether each changed file was in Part A.
 - `hooks/policy.mjs` changed for the file list. No rule in it was loosened.
 - Not built: a setting that logs a file outside the list in place of refusing it, and a separate design gate. The plan gate comes after the design stage and its approval covers the LLD.
-- 39 new tests in `tests/regression/tickets.test.mjs`.
+- VISION now always writes the ticket's LLD when the design stage runs, with its header and Part A. Before, it wrote one only when a developer could not build without it, so a file list would rarely have been in force.
+- New: when a file list is approved, the run script warns if another open ticket on this machine lists the same file.
+- Fixed: a design stage done again after the gate was refused because Part A had changed. The check now applies only to stages after the gate.
+- Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
+- 42 new tests in `tests/regression/tickets.test.mjs`.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.

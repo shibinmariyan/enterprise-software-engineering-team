@@ -610,3 +610,45 @@ test('no role writes an index file any more: the one file every ticket changed i
   assert.equal(f.bash('karen', 'echo row >> docs/INDEX.md').decision, 'deny');
   assert.notEqual(f.hook('karen', 'Write', { file_path: f.file('docs/changes/EXP-7-approval-limit.md'), content: 'x' }).decision, 'deny', 'the change record is still hers');
 });
+
+test('when a file list is approved, another open ticket that lists the same file is named', () => {
+  const f = withList().planned();
+  f.must('abort'); // EXP-7 stays open, stopped, with its approved list on record
+  f.write('docs/lld/EXP-8.md', PART_A.replaceAll('EXP-7', 'EXP-8').replace('- new: `backend/tests/**` (herbie)\n', ''));
+  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-8"');
+  f.must('ticket', 'new', 'EXP-8', '--title', 'Second', 'limit');
+  f.start('EXP-8');
+  f.must('begin', 'test-plan');
+  f.hook('karen', 'Read', { file_path: f.file('backend/package.json') });
+  f.write('docs/test/EXP-8.md', '# EXP-8 test plan\n');
+  f.inbox('test-plan', { changed: ['docs/test/EXP-8.md'], files: ['docs/test/EXP-8.md'] });
+  f.must('end', 'test-plan');
+  const r = f.must('approve', 'plan', '--by', 'Sam');
+  assert.match(r.out, /Warning: another open ticket on this machine lists the same file/);
+  assert.match(r.out, /EXP-7 \(ABORTED\): backend\/src\/approvals\/limit\.js, backend\/src\/approvals\/approval\.service\.js/);
+  assert.equal(f.run('gate', 'plan').code, 0, 'a warning, not a refusal');
+});
+
+test('a ticket that is closed, or that lists other files, gives no warning', () => {
+  const f = withList().planned();
+  f.must('abort');
+  f.must('ticket', 'close', 'EXP-7');
+  f.write('docs/lld/EXP-8.md', PART_A.replaceAll('EXP-7', 'EXP-8'));
+  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-8"');
+  f.must('ticket', 'new', 'EXP-8', '--title', 'Second', 'limit');
+  f.start('EXP-8');
+  f.must('begin', 'test-plan');
+  f.hook('karen', 'Read', { file_path: f.file('backend/package.json') });
+  f.write('docs/test/EXP-8.md', '# EXP-8 test plan\n');
+  f.inbox('test-plan', { changed: ['docs/test/EXP-8.md'], files: ['docs/test/EXP-8.md'] });
+  f.must('end', 'test-plan');
+  assert.doesNotMatch(f.must('approve', 'plan', '--by', 'Sam').out, /Warning/);
+});
+
+test('the check that Part A is as approved applies to the stages after the gate, not to the planning stages done again', () => {
+  const f = withList().planned();
+  fs.appendFileSync(f.file('docs/lld/EXP-7.md'), '- new: `backend/src/approvals/extra.js` (herbie)\n');
+  assert.notEqual(f.run('begin', 'backend').code, 0, 'a stage after the gate is stopped');
+  const r = f.run('begin', 'test-plan');
+  assert.equal(r.code, 0, r.out);
+});

@@ -62,7 +62,7 @@ export function events(project, id) {
 /** The ticket as it stands now, worked out from its events. */
 export function stateOf(project, id) {
   const all = events(project, id);
-  const t = { id, title: id, priority: '', size: '', source: '', features: [], status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
+  const t = { id, title: id, priority: '', size: '', source: '', features: [], files: [], status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
   for (const e of all) {
     // `before` is the status to go back to from a side state.
     if (SIDE.includes(e.to) && !SIDE.includes(t.status)) t.before = t.status;
@@ -73,6 +73,7 @@ export function stateOf(project, id) {
     if (e.to === 'REVIEW_CHANGES' && e.from !== e.to) t.review++;
     if (e.to === 'QA_FAILED' && e.from !== e.to) t.qa++;
     if (Array.isArray(e.set?.features)) t.features = e.set.features.filter((x) => typeof x === 'string');
+    if (Array.isArray(e.set?.files)) t.files = e.set.files.filter((x) => typeof x === 'string');
     for (const k of ['title', 'priority', 'size', 'source']) if (e.set && typeof e.set[k] === 'string') t[k] = e.set[k];
   }
   return t;

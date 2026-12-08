@@ -6,7 +6,7 @@ This page records, for each version, what happened when the team was run on a re
 
 No live run has been made on this version, and no token use has been measured.
 
-The automated tests of the hook and the run script pass, 207 of 207 (`npm test`). They show that a rule answers as written, not how a live run behaves.
+The automated tests of the hook and the run script pass, 210 of 210 (`npm test`). They show that a rule answers as written, not how a live run behaves.
 
 ## 0.4.0-pre.1
 

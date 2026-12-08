@@ -284,6 +284,7 @@ What is checked, and how far:
 - The records folder is local. It is left out of git with the rest of `.agent-team/`, so it has no backup and another machine does not see it.
 - The changed-file check does not look inside the records folder, so a change made there by a route the hook does not read is not detected.
 - With a file list in force, a role's write to a file that is not on it is refused by the hook, with a file tool and through a plain shell command. A write hidden in a script is not read by the hook; the run script finds the file when the stage ends, and the stage fails. That second case is detected, not prevented.
+- When a list is approved, the run script warns if another open ticket on this machine lists the same file. It warns; it does not refuse.
 - Only you add a file to the list. The hook refuses `files allow` to JARVIS and to every role.
 - Part A is approved as it reads at the gate. If it reads differently later, the next stage does not begin.
 - A Part A that names a path outside the project, or under `.git/`, `.claude/` or `.agent-team/`, is not approved.
@@ -293,7 +294,7 @@ What is checked, and how far:
 - Part B lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
 - A run started without `--ticket` works as before: no records folder, no ticket line, no LLD written by the script.
 
-These are the first three steps in [the design note](docs/design/records-folder.md). Not built yet: the claims across tickets, and the setting that logs a file outside the list in place of refusing it. No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the LLD. The team no longer writes `docs/INDEX.md`, the one file every ticket changed: a past ticket is found by the features in its LLD. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
+These are the first three steps in [the design note](docs/design/records-folder.md). Left out on purpose, with the reason in [LIMITATIONS.md](LIMITATIONS.md): a claims file shared across worktrees (the warning above covers one machine, and git reports the rest at merge); a setting that only logs a file outside the list (`files allow` is the way to add a file); and a BRD for each feature (the features in each LLD's header already find past work). No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the LLD. The team no longer writes `docs/INDEX.md`, the one file every ticket changed: a past ticket is found by the features in its LLD. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
 
 ## Security model
 
@@ -392,7 +393,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 207 of 207 pass |
+| Automated tests of the hook and the run script (`npm test`) | 210 of 210 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -422,7 +423,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
-| `tests/regression/tickets.test.mjs` | 39 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, Part B of the ticket's LLD, and the approved file list of Part A |
+| `tests/regression/tickets.test.mjs` | 42 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, Part B of the ticket's LLD, and the approved file list of Part A |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 

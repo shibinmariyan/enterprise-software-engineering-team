@@ -402,7 +402,9 @@ function beginStage(stageId) {
     if (g) { const p = gateProblems(run, g); if (p.length) fail(`Stage ${stage.id} waits for an approval:\n- ${p.join('\n- ')}`); }
   }
   // Part A is what the user approved. If it reads differently now, no stage begins on the old list.
-  if (run.state.approvedFiles && run.state.ticket) {
+  // Only for a stage after the gate: a stage before it may be the design itself, done again, and the gate is then approved again.
+  const gateAt = cfg.stages.findIndex((s) => s.gateAfter), comesAfterGate = gateAt >= 0 && cfg.stages.findIndex((s) => s.id === stage.id) > gateAt;
+  if (run.state.approvedFiles && run.state.ticket && comesAfterGate) {
     const a = tickets.partA(project, run.state.ticket, sha), was = run.state.approvedFiles;
     if (!a || a.sha !== was.sha) fail(`Stage ${stage.id} was not started: Part A of ${was.from} ${a ? 'was changed' : 'is gone'} after ${was.by} approved it. Show the user \`git diff -- ${was.from}\`. The file list is approved again with the gate: approve ${Object.keys(cfg.gates)[0]} --by <name>.`);
   }
@@ -587,7 +589,18 @@ const commands = {
     // With the gate, the user approves Part A of the ticket's LLD: its file list becomes what a role may write from here on.
     if (!left.length && run.state.ticket) {
       const a = partA;
-      if (a && a.files.length) { run.state.approvedFiles = { from: a.file, sha: a.sha, files: a.files, allowed: [], by, time: new Date().toISOString() }; save(run); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from Part A of ${a.file}. From here a role's write to a file that is not on it is refused, documents under docs/ apart.`); }
+      if (a && a.files.length) {
+        run.state.approvedFiles = { from: a.file, sha: a.sha, files: a.files, allowed: [], by, time: new Date().toISOString() }; save(run);
+        // Another open ticket on this machine that names the same file: said here, where the user is looking. A warning, not a refusal.
+        const mine = a.files.filter((x) => x.mark !== 'read-only').map((x) => x.glob), shared = [];
+        for (const o of tickets.all(project).tickets) {
+          if (o.id === run.state.ticket || o.status === 'DONE' || o.status === 'CLOSED' || !o.files.length) continue; // a stopped ticket is still open
+          const same = mine.filter((g) => o.files.includes(g));
+          if (same.length) shared.push(`${o.id} (${o.status}): ${same.slice(0, 10).join(', ')}`);
+        }
+        tickets.record(project, run.state.ticket, { by: 'run script', set: { files: mine }, why: `file list of ${mine.length} entr${mine.length === 1 ? 'y' : 'ies'} approved with gate ${gateId}` });
+        if (shared.length) console.log(`Warning: another open ticket on this machine lists the same file(s). Tell the user before any work starts; two tickets that change one file conflict when they merge.\n${shared.map((x) => `  ${x}`).join('\n')}`); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from Part A of ${a.file}. From here a role's write to a file that is not on it is refused, documents under docs/ apart.`);
+      }
       else { delete run.state.approvedFiles; save(run); console.log(a ? `Part A of ${a.file} lists no file in the form the script reads ("- new: \`path\`"), so no file list is in force: each role keeps its folders.` : 'This ticket has no LLD, so no file list is in force: each role keeps its folders.'); }
     }
     if (!left.length) track(run, `${gateId.toUpperCase()}_APPROVED`, { by, why: `gate ${gateId} approved` });
@@ -866,7 +879,7 @@ const commands = {
       if (title.length < 3) fail('Give the ticket a title of at least three characters: ticket new [<ticket id>] --title <words>', 64);
       if (!tickets.ID.test(given)) fail(`"${given}" cannot be a ticket id. Use letters, digits, dots, hyphens and underscores, starting with a letter or a digit, at most 80 characters.`, 64);
       if (tickets.exists(project, given)) fail(`Ticket ${given} already exists. Nothing was recorded.`);
-      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title, source, ...(features.length ? { features } : {}) }, why: 'ticket made' });
+      tickets.record(project, given, { to: 'NEW', by: 'ticket command', set: { title, source, ...(features.length ? { features } : {}) }, why: 'ticket made' });
       console.log(`Ticket ${given} made: "${title}" (id from: ${source}). The id is a label: this script checked it against no ticketing system.`);
       console.log(`Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
       return;
@@ -885,13 +898,13 @@ const commands = {
         if (words.length !== 1) fail(usage, 64);
         const added = featuresFor(field === 'feature' ? [value] : [], field === 'new-feature' ? [value] : []);
         if (t.features.includes(value)) fail(`Ticket ${id} already names feature ${value}. Nothing was recorded.`);
-        tickets.record(project, id, { by: 'orchestrator', set: { features: [...t.features, ...added] }, why: `feature ${value} added` });
+        tickets.record(project, id, { by: 'ticket command', set: { features: [...t.features, ...added] }, why: `feature ${value} added` });
         console.log(`Ticket ${id}: features are now ${[...t.features, ...added].join(', ')}.`);
         return;
       }
       const ok = field === 'title' ? value.length >= 3 : field === 'priority' ? tickets.PRIORITIES.includes(value) && words.length === 1 : field === 'size' ? tickets.SIZES.includes(value) && words.length === 1 : false;
       if (!ok) fail(`Usage: ticket set <ticket id> title <words> | priority <${tickets.PRIORITIES.join(' | ')}> | size <${tickets.SIZES.join(' | ')}>`, 64);
-      tickets.record(project, id, { by: 'orchestrator', set: { [field]: value }, why: `${field} set` });
+      tickets.record(project, id, { by: 'ticket command', set: { [field]: value }, why: `${field} set` });
       console.log(`Ticket ${id}: ${field} is now ${value}.`);
       return;
     }
@@ -899,7 +912,7 @@ const commands = {
       const at = rest.indexOf('--why'), why = at >= 0 ? text(rest.slice(at + 1), 500) : '';
       if (rest.length < 1 || (at >= 0 && at !== 1) || (at < 0 && rest.length !== 1) || (at >= 0 && why.length < 3)) fail(usage, 64);
       let to; try { to = tickets.moveTarget(t, rest[0]); } catch (e) { fail(`Nothing was recorded: ${e.message}.`); }
-      tickets.record(project, id, { to, by: 'orchestrator', why: why || (rest[0] === 'RESUME' ? 'resumed' : ''), ...(to === 'WAITING_FOR_USER' ? { with: 'user' } : {}) });
+      tickets.record(project, id, { to, by: 'ticket command', why: why || (rest[0] === 'RESUME' ? 'resumed' : ''), ...(to === 'WAITING_FOR_USER' ? { with: 'user' } : {}) });
       console.log(`Ticket ${id}: ${t.status} -> ${to}.`);
       return;
     }
@@ -907,7 +920,7 @@ const commands = {
     if (rest.length) fail(usage, 64);
     if (!['DONE', 'ABORTED', 'NEW'].includes(t.status)) fail(`Ticket ${id} is ${t.status}. A ticket is closed when its run was accepted (DONE), when it was stopped (ABORTED), or before any work began (NEW). Nothing was recorded.`);
     if (fs.existsSync(activeFile) && current().state.ticket === id) fail(`Ticket ${id} has a run that is still active. Finish it with accept, or stop it with abort. Nothing was recorded.`);
-    tickets.record(project, id, { to: 'CLOSED', by: 'orchestrator', with: '', why: `closed from ${t.status}` });
+    tickets.record(project, id, { to: 'CLOSED', by: 'ticket command', with: '', why: `closed from ${t.status}` });
     console.log(`Ticket ${id} is closed. Its status log and its runs are kept.`);
   },
   files(action, ...paths) {

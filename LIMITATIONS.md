@@ -26,7 +26,9 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **A ticket with no LLD has no file list.** On the light path each role keeps its folders, as before.
 - **Part B lists what the run script measured.** A file changed by a route the changed-file check does not see is not in it.
 - **The team writes no index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
-- **Two tickets that change the same file are not stopped.** Nothing yet records which open ticket holds which file. Git reports the conflict when the second branch merges.
+- **Two tickets that change the same file are warned about, not stopped.** When a file list is approved, the run script names any other open ticket on this machine whose approved list has the same entry. It compares entries as written, so a pattern in one ticket and a file under it in another are not matched, and it does not see a ticket on another machine or in another worktree. Git reports the conflict when the second branch merges.
+- **Nothing verifies who approved the file list.** It is approved with the plan gate, and that approval is a command JARVIS can also run. This is the gap already listed for approvals in `GOVERNANCE.md` (ASI03.e); the file list inherits it.
+- **A design stage always writes the ticket's LLD.** That is what puts a file list in force. On the light path, where the design stage is left out, there is no list.
 - **None of this has been through a live run.** It is shown by the automated tests only.
 
 ## How a run behaves
