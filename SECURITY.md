@@ -61,7 +61,7 @@ A new, specific route for one of the known limits is still worth reporting priva
 2. Read the hook and the run script before you install the pack. The hook is `hooks/policy.mjs`, its rules are in `hooks/policy.json`, and the run script is `skills/enterprise-software-engineering-team/scripts/run.mjs`.
 3. Do not paste secrets or customer data into a request. Give the name of a setting, not its value. The pack asks its roles not to open secret files, but a person who pastes a secret into the request has already put it in the model's context.
 4. Treat a pass as a model's judgement. E.D.I.T.H. (security review) and KAREN (QA) are models. Review the diff yourself before you merge or deploy.
-5. If you suspect an injection or a leak, stop the run and keep the run folder as the record. The run folder is `.agent-team/runs/enterprise-software-engineering-team/<run id>/` in your project. Do not delete it. It holds the handoffs, the receipts, the approvals and the audit log (`log/audit.jsonl`). Then report it as described under "Reporting".
+5. If you suspect an injection or a leak, stop the run and keep the run folder as the record. The run folder is `.agent-team/runs/enterprise-software-engineering-team/<run id>/` in your project. Do not delete it. It holds the handoffs, the receipts and the audit log (`log/audit.jsonl`). Your approvals are kept outside the project, in `~/.agent-team/state` or the folder named by `AGENT_TEAM_STATE`; keep that too. Then report it as described under "Reporting".
 
 ## Check that the protections are on
 
@@ -103,18 +103,19 @@ The pack cannot check everything for you, and it cannot turn the host's sandbox 
 
 **During a run**
 
-6. **Confirm the sandbox for this run.** Settings files can differ from the session, so the proof is the `sandbox:` line that the run script prints. Ask JARVIS for the run's status and read that line.
+6. **Confirm the sandbox for this run.** Settings files can differ from the session, so the proof is the `sandbox:` line that the run script prints. Ask JARVIS for the run's status and read that line. A stage does not begin outside the sandbox unless you ran `allow-unsandboxed --by <name>` for that run; the status then names who allowed it.
 7. **Read every permission prompt.** For a gated command (network, package install, database, deploy, remote git) the hook asks you. Read the whole command before you answer; the approval is yours, not the team's.
 
 **After a run**
 
 8. **Read the diff yourself** before you merge, push or deploy. A pass from E.D.I.T.H. or KAREN is a model's judgement.
-9. **Keep the run folder,** `.agent-team/runs/enterprise-software-engineering-team/<run id>/`. It holds the handoffs, the approvals and the hash-chained audit log, and the run script refuses to accept a run whose log does not check out.
+9. **Keep the run folder,** `.agent-team/runs/enterprise-software-engineering-team/<run id>/`. It holds the handoffs and the hash-chained audit log, and the run script refuses to accept a run whose log does not check out.
 
 **What these checks do not show**
 
 - A shell command written to hide what it does can still pass the hook. The sandbox limits where it can write, and does not protect files inside your project.
-- Nothing proves that an approval recorded by JARVIS was given by a person.
+- An approval is a command you type in a terminal. The hook refuses it to the team, and the run script refuses it when `CLAUDECODE` is set, a variable the host sets in the shells it starts. That is a guardrail, not proof of who typed it.
+- A change to the run folder, `.git/config` or `.git/hooks/` is detected after the tool call, not prevented, and the run stops until you run `clear-tamper`. Without the host's sandbox the record it is compared with is within a role's reach.
 - The sandbox result was recorded on Linux only.
 
 "Before you run it" above explains the reasons, [GOVERNANCE.md](GOVERNANCE.md) lists every claim with its label and test, and [LIMITATIONS.md](LIMITATIONS.md) has the full list of what is not checked.
@@ -126,8 +127,8 @@ The pack limits what an injection can do. It does not prevent one.
 What it does to limit the effect:
 
 - The roles and the orchestrator are told to treat files, command output, web pages and other roles' replies as data, and to report instructions found there instead of following them. This is an instruction to the model. Nothing checks that it is followed.
-- The policy hook runs before every tool call of a role of this pack. It refuses some categories of action (secret files, a role's use of git, changes to protected files) and asks you about others (installs, network, deploys, database clients, remote git). It lets each role write only inside its own folders.
-- The run script checks, after each stage, which files changed and whether they are inside the role's folders, and it checks each handoff file.
+- The policy hook runs before every tool call of a role of this pack. It refuses some categories of action (secret files, a role's use of git, changes to protected files) and asks you about others (installs, network, deploys, database clients, remote git). A role that writes documents writes only its own folders under `docs/`. A role that writes code is refused a reserved, secret or protected path and, once the plan is approved, a file the approved list does not give it.
+- The run script checks, after each stage, which files changed and whether the role may write them, and it checks each handoff file.
 
 The open limits:
 
@@ -154,11 +155,12 @@ The open limits:
 
 **What the team stores, and where.**
 
-- **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
+- **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
 - **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
 - **The team writes in one repository.** A run starts only in the top folder of a git repository. A repository inside the project, such as a submodule or a second clone, is refused to every role by the hook, and a change there fails the stage.
 - **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
-- **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
+- **Outside your project:** in `~/.agent-team/state`, or the folder named by `AGENT_TEAM_STATE`: your approvals, the stages you agreed to leave out, your word to run without the sandbox, the record the run's files are compared with, and the note of the active run. The policy files you write are under `~/.agent-team/` too.
+- **Nothing is deleted for you.** The author's stated retention is 30 days, but the pack removes nothing by itself. `prune --confirm`, which only you can run, removes the outside records of runs that are over; the run folder stays until you remove it.
 - **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.
 
 **What you must do yourself.**
@@ -182,7 +184,7 @@ The run script reads this project's own session records under `~/.claude/project
 
 - It reads only. It does not write, change or delete anything in that folder. The function is `recordsDir()` in `run.mjs`, used by `lastReply()` and by the `usage` command through `usageRows()` and `readRecord()`.
 - It reads no other project's records. The folder name is built from this project's path.
-- From those records it writes only inside your project's run folder (for example `usage.json`, the receipts and the run record). Elsewhere the run script writes four things: the ticket records under `.agent-team/records/` when a run has a ticket; Part B of the ticket's LLD under `docs/lld/` at the commit; one line in `.git/info/exclude`, so that `.agent-team/` stays out of git; and the commit itself, on your task branch.
-- It sends nothing anywhere. `run.mjs` imports Node's `child_process`, `crypto`, `fs`, `os`, `path` and `url`, and three files beside it (`secrets.mjs`, `policy-layers.mjs`, `tickets.mjs`). It makes no network call. The one program it starts is `git`, on your project, for the branch name, the staged files and the commit; it never runs `git push`.
+- From those records it writes only inside your project's run folder (for example `usage.json`, the receipts and the run record). Elsewhere the run script writes these: the ticket records under `.agent-team/records/` when a run has a ticket; the ticket's `docs/changes/<ticket-id>/record.md` at the commit, and the generated `docs/changes/INDEX.md`; lines in `.git/info/exclude`, so that `.agent-team/` and that index stay out of git; a test file in `.git/hooks/`, removed at once, that checks for the sandbox; the records outside the project named under "How your files and sensitive data are handled"; and the commit itself, on your task branch.
+- It sends nothing anywhere. `run.mjs` imports Node's `child_process`, `crypto`, `fs`, `os`, `path` and `url`, and four files beside it (`secrets.mjs`, `policy-layers.mjs`, `tickets.mjs`, `protect.mjs`). It makes no network call. The one program it starts is `git`, on your project, for the branch name, the staged files and the commit; it never runs `git push`.
 - What it keeps from the records is counts, model names, reply lengths, tool-call counts and the paths of files read. It does not copy message text into the run folder.
 - Two overrides exist: the environment variable `AGENT_TEAM_RECORDS` and the option `usage --records <folder>`. They point the script at a different folder. Check them if you run the script from someone else's setup.

@@ -2,7 +2,7 @@
 
 Status: approved by the owner on 2026-12-09. Steps 1 and 2 are built: the tickets, their status, the tracker and the board; features, the ticket folder with the record the run script writes, and the ticket line in the commit. Step 3 is built except for the logging setting: the file list of the plan is approved with the plan gate and a role then writes only what is on it. Step 4 is built as a warning, not as a claims file.
 
-Changed by the owner on the same day, after a review: the plan and the change log are not two parts of one LLD file. Each ticket has a folder, `docs/changes/<ticket-id>/`, with three files and one writer for each, and a generated index beside the folders. The section "The ticket folder" below gives the reason. Where this note still says what was first planned and not built, it says so.
+Changed by the owner on the same day, after a review: the plan and the change log are not two parts of one LLD file. Each ticket has a folder, `docs/changes/<ticket-id>/`, with three files and one writer for each, and a generated index beside the folders. The section "The ticket folder" below gives the reason. This note is kept as the design that was approved, not as a description of the pack. The list under "Order of work" at the end says what was built. Not built, and still described in the sections below as planned: the `state/` and `templates/` folders and `metrics/`, the files `claims.json`, `active-ticket.json`, `tasks.md` and `approved-files.json`, the feature documents under `docs/brd/` and `docs/lld/features/`, a separate design gate and the `DESIGN_REVIEW` status, the `logFileList` setting, and a check at `ticket close` of the record against the commit. The README and `skills/team-documents/SKILL.md` describe the pack as it is.
 
 ## The problem
 
@@ -143,7 +143,7 @@ A role often needs a file that nobody foresaw: a new test, a helper. Two setting
 
 | Setting | A write outside the plan, inside the role's own folders | Label |
 |---|---|---|
-| Default (strict) | Refused by the hook. The role stops and reports the file it needs. The user approves a changed the plan, and the run goes on | Refused by the hook |
+| Default (strict) | Refused by the hook. The role stops and reports the file it needs. The user approves a changed plan, and the run goes on | Refused by the hook |
 | `logFileList` | Allowed. Written into the record with "no" in the sixth column and into `decisions.md` as a deviation. Every deviation is listed for the user at the next gate, to accept or reject, before anything is committed | Detected, not prevented |
 
 The strict default costs more stopped runs and gives a control in place of a detection. `logFileList` is set in the project's policy file, which no role can write. In both settings the floor is unchanged: nothing under `.git/`, `.claude/`, `.agent-team/` or a secret path, and nothing outside the role's own folders.
@@ -152,7 +152,7 @@ The hook reads a write made with a file tool, and a plain shell write whose targ
 
 ### Two tickets, one file
 
-`claims.json` records which open ticket holds which file of its the plan. When a second ticket's the plan names a file that another open ticket holds, the run script refuses to activate it and names the other ticket. A claim is dropped when its ticket closes. The file is in the records folder of the main checkout, so every worktree of the project reads the same one. Two machines do not share it.
+`claims.json` records which open ticket holds which file of its plan. When a second ticket's plan names a file that another open ticket holds, the run script refuses to activate it and names the other ticket. A claim is dropped when its ticket closes. The file is in the records folder of the main checkout, so every worktree of the project reads the same one. Two machines do not share it.
 
 ### The ticket id in the commit
 
@@ -224,7 +224,7 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 - Default setting: a role's write to a file in its folders that is not in the plan is refused; a write to a file in the plan passes.
 - `logFileList` set: the same write passes, appears in the record with "no", appears in `decisions.md`, and is listed at the next gate.
 - A write the hook cannot read (through a script) to a file outside the plan is recorded as a deviation at the stage end, in both settings.
-- Two tickets whose the plan name the same file: the second is refused at activation and told which ticket holds it. After the first closes, it passes.
+- Two tickets whose plans name the same file: the second is refused at activation and told which ticket holds it. After the first closes, it passes.
 - A full run stops at the design gate until the user approves; a light-path run has no design gate.
 - In both settings a write outside the role's folders is refused as today.
 - An edit to the plan after the design gate is reported at the next stage end.
@@ -241,7 +241,7 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 
 1. **Built.** The folder, the per-ticket status log, the generated tracker and the `ticket` and `board` commands. Status follows the run. No role file changes. `plan.md` and `decisions.md` stay in the run folder, where the hook already lets JARVIS write them; the templates and the ticket's working files come with step 2.
 2. **Built, in part.** Features with the name guard, the header, the ticket's `record.md` written by the run script at the commit, and the `Ticket:` line in the commit message. Built differently from this note: the record is written once, at the commit, not at each stage end, because a file the script changes during a run would fail the run's own changed-file check; and it has no "In the plan?" column until step 3 can read the plan. Not built: the BRD by feature and the feature design file. The team's other documents keep their names (`<ticket-id>-<short-name>.md`); KAREN's change record became `results.md` in the ticket folder. The index file `docs/INDEX.md` is no longer written: it was the one file every ticket changed.
-3. **Built, in part.** The the plan check: the list is approved with the gate, writes outside it are refused by the hook, a hidden write fails the stage at its end, a changed the plan stops the next stage, and `files allow` is the user's alone. Built differently from this note: no separate design gate was added, because the plan gate already comes after the design stage and its approval covers the ticket's plan; a second stop a few minutes later would add a wait and no check. Not built: `logFileList`. It belongs in the project's policy file, and that file's rules for what a project may loosen have to be worked through first.
+3. **Built, in part.** The plan check: the list is approved with the gate, writes outside it are refused by the hook, a hidden write fails the stage at its end, a changed plan stops the next stage, and `files allow` is the user's alone. Built differently from this note: no separate design gate was added, because the plan gate already comes after the design stage and its approval covers the ticket's plan; a second stop a few minutes later would add a wait and no check. Not built: `logFileList`. It belongs in the project's policy file, and that file's rules for what a project may loosen have to be worked through first.
 4. **Built as a warning.** When a file list is approved, the run script names any other open ticket on this machine that lists the same file. No claims file and no refusal: the records folder is local to one checkout, so a claims file could not be seen from another worktree, and git reports the conflict at merge.
 
 Step 1 alone gives the board and the status history. Step 3 is the one that adds a gate and changes a control, and it needs the closest review.

@@ -18,7 +18,7 @@ Anyone can propose a change. Only the maintainer merges, and `main` changes only
    ```
 
 4. If you changed the hook, the run script or the policy layers, add or update a test in `tests/`.
-5. If you changed what the team does or what a control guarantees, update the documents that describe it, and add a line to `CHANGELOG.md` under "Unreleased".
+5. If you changed what the team does or what a control guarantees, update the documents that describe it, and add a line to `CHANGELOG.md` under the heading of the version in progress.
 6. Open a pull request against `main`. Say what changed, why, and how you tested it.
 
 ## Things to know about this repository
