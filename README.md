@@ -14,6 +14,7 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 - [How it works](#how-it-works)
 - [When to use it](#when-to-use-it)
 - [Security model](#security-model)
+- [Check that the protections are on](#check-that-the-protections-are-on)
 - [What it never does](#what-it-never-does)
 - [Customise the policy](#customise-the-policy)
 - [Measured results](#measured-results)
@@ -183,6 +184,62 @@ The team starts several agents for every change, so a small change is cheaper in
 - **The hook matches command text.** A command written to hide what it does can bypass it. Turn on the host's sandbox: it limits where a shell command can write. It does not protect files inside your project.
 
 [GOVERNANCE.md](GOVERNANCE.md) labels every claim by the strongest control whose tests have a recorded pass, and maps the pack to the OWASP agentic and LLM lists. That mapping is not a certification. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Check that the protections are on
+
+The pack cannot check everything for you, and it cannot turn the host's sandbox on. Do these checks yourself, in a terminal. `<pack>` is the folder where the plugin is installed.
+
+**Before the first run**
+
+1. **Read what will run on your machine:** the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/`. The hook's rules are in `hooks/policy.json`.
+2. **Check the install.** Every line must start with `ok`, and the hook line must say "installed as a plugin":
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs
+   ```
+
+3. **Turn on the host's sandbox** in your Claude Code settings file, with these values. On Linux, install `bubblewrap` and `socat` first; without them Claude Code runs commands with no sandbox after a warning, and `failIfUnavailable` stops that:
+
+   ```json
+   {
+     "sandbox": {
+       "enabled": true,
+       "allowUnsandboxedCommands": false,
+       "failIfUnavailable": true
+     }
+   }
+   ```
+
+   Leave `excludedCommands` unset. Then print what your settings files say:
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs --sandbox
+   ```
+
+4. **Start Claude Code from a shell that holds no credentials:** no database address, no cloud keys, no tokens in the environment. The hook reads command text and cannot see what a test run connects to.
+5. **If you use policy files, check them.** `show` must report no problem, and nothing you did not expect under "In effect":
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
+   ```
+
+**During a run**
+
+6. **Confirm the sandbox for this run.** Settings files can differ from the session, so the proof is the `sandbox:` line that the run script prints. Ask JARVIS for the run's status and read that line.
+7. **Read every permission prompt.** For a gated command (network, package install, database, deploy, remote git) the hook asks you. Read the whole command before you answer; the approval is yours, not the team's.
+
+**After a run**
+
+8. **Read the diff yourself** before you merge, push or deploy. A pass from E.D.I.T.H. or KAREN is a model's judgement.
+9. **Keep the run folder,** `.agent-team/runs/enterprise-software-engineering-team/<run id>/`. It holds the handoffs, the approvals and the hash-chained audit log, and the run script refuses to accept a run whose log does not check out.
+
+**What these checks do not show**
+
+- A shell command written to hide what it does can still pass the hook. The sandbox limits where it can write, and does not protect files inside your project.
+- Nothing proves that an approval recorded by JARVIS was given by a person.
+- The sandbox result was recorded on Linux only.
+
+[SECURITY.md](SECURITY.md) explains each step, [GOVERNANCE.md](GOVERNANCE.md) lists every claim with its label and test, and [LIMITATIONS.md](LIMITATIONS.md) has the full list of what is not checked.
 
 ## What it never does
 

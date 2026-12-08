@@ -52,6 +52,8 @@ A new, specific route for one of the known limits is still worth reporting priva
 
 ## Before you run it
 
+[README.md](README.md#check-that-the-protections-are-on) has the settings and the commands for checking each of these.
+
 1. Turn on your host's sandbox. This is a requirement, not a tip. The pack's hook decides from the text of a shell command, and command text can be written so that the hook does not recognise it. With the sandbox on, a shell command from the main session or from a role could not write outside the project, or change `.git/config` or a file in `.git/hooks/`. This is recorded on Linux with Claude Code 2.1.339, and not yet on macOS. The sandbox does not protect files inside the project: a role that runs code can still change them, including the run folder and its records. The pack detects some such changes when a stage ends and does not prevent them.
 2. Read the hook and the run script before you install the pack. The hook is `hooks/policy.mjs`, its rules are in `hooks/policy.json`, and the run script is `skills/enterprise-software-engineering-team/scripts/run.mjs`.
 3. Do not paste secrets or customer data into a request. Give the name of a setting, not its value. The pack asks its roles not to open secret files, but a person who pastes a secret into the request has already put it in the model's context.
