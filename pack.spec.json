@@ -579,10 +579,6 @@
     ],
     "reservedPaths": [
       {
-        "what": "a pipeline, container, deployment or repository tooling file",
-        "roles": [
-          "dum-e"
-        ],
         "globs": [
           ".github/**",
           ".gitlab-ci.yml",
@@ -594,6 +590,17 @@
           ".azure-pipelines/**",
           "bitbucket-pipelines.yml",
           ".circleci/**",
+          ".devcontainer/**",
+          ".husky/**",
+          ".githooks/**"
+        ],
+        "roles": [
+          "dum-e"
+        ],
+        "what": "a pipeline or repository tooling file"
+      },
+      {
+        "globs": [
           "**/Dockerfile",
           "**/Dockerfile.*",
           "**/*.dockerfile",
@@ -614,11 +621,13 @@
           "helm/**",
           "charts/**",
           "deploy/**",
-          "docker/**",
-          ".devcontainer/**",
-          ".husky/**",
-          ".githooks/**"
-        ]
+          "docker/**"
+        ],
+        "roles": [
+          "dum-e"
+        ],
+        "what": "a container or deployment file",
+        "adjustable": true
       },
       {
         "what": "a deployment document",

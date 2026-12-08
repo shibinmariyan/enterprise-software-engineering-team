@@ -116,7 +116,7 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 224 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 233 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -318,7 +318,7 @@ No role is held to fixed folders such as `backend/` or `src/components/`. A proj
 |---|---|---|
 | The project folder | A write outside the folder Claude Code was opened in is asked about or refused | the hook |
 | The approved file list | After you approve the plan, a role writes only the files the ticket's `plan.md` lists. Each line names the role that writes the file, and the others are refused it | the hook; the run script when a stage ends |
-| Pipeline and container files | CI pipelines, everything under `.github/`, `Dockerfile` and compose files, Terraform, and the usual infrastructure folders are written by DUM-E only, wherever they sit | the hook; the run script |
+| Pipeline and container files | CI pipelines, everything under `.github/`, `Dockerfile` and compose files, Terraform, and the usual infrastructure folders are written by DUM-E only, wherever they sit. A policy file can keep more paths for a role | the hook; the run script |
 | Documents | Each role writes only its own files under `docs/`. A developer cannot change the security report or the design | the hook; the run script |
 | Reviewers | GRIOT, VISION, JOCASTA and E.D.I.T.H. write documents only, never code | the hook; the run script |
 | Never written | `.git/`, `.claude/`, `.agent-team/`, `node_modules/`, secret files, `CLAUDE.md` | the hook |
@@ -329,7 +329,9 @@ When backend, frontend and infrastructure work at the same time, each stage owns
 
 A run whose ticket has no `plan.md` has no file list. In such a run a developer role may write any project file that the other limits allow, and you see every change in the diff before the commit. To hold a role to folders, see [Customise the policy](#customise-the-policy).
 
-The pack must be opened in one git repository. A parent folder that holds several repositories is not supported.
+A run works in one git repository and starts in its top folder. In a folder that holds several repositories, `start` stops and lists them, and you open the one you mean. A repository inside the project, such as a submodule, is not written by any role.
+
+A changed file that your `.gitignore` covers, such as `apps/api/dist/` in a workspace, is build output and is not counted as part of the change.
 
 [GOVERNANCE.md](GOVERNANCE.md) labels every claim by the strongest control whose tests have a recorded pass, and maps the pack to the OWASP agentic and LLM lists. That mapping is not a certification. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 

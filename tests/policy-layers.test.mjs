@@ -284,3 +284,79 @@ test('run script: uses the same layers, and stops on a broken file', (t) => {
   assert.match(r.stderr, /policy layer file has a problem/);
   assert.equal(run('policy').status, 1);
 });
+
+// ---- reserved paths --------------------------------------------------------------------------------------------------
+
+test('reserved paths: a layer keeps a path for a role with no approval, and that never opens a path the pack keeps', () => {
+  const r = applyLayers(viewOfPolicy(policy), [project({ reservedPaths: { friday: { add: ['apps/web/**'] }, herbie: { add: ['apps/api/**', '.github/**', '**/*.yml'] } } })]);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.pending, []);
+  const added = r.view.reservedPaths.filter((x) => x.added);
+  assert.deepEqual(added.map((x) => [x.globs[0], x.roles]), [['apps/web/**', ['friday']], ['apps/api/**', ['herbie']], ['.github/**', ['herbie']], ['**/*.yml', ['herbie']]]);
+  assert.deepEqual(r.view.reservedPaths.filter((x) => !x.added), policy.reservedPaths, 'the pack\'s own rules are as they were');
+});
+
+test('reserved paths: only a container or deployment path can be taken off, by the organisation directly and by the project on approval', () => {
+  const off = { reservedPaths: { 'dum-e': { remove: ['deploy/**'] } } };
+  const has = (r) => r.view.reservedPaths.some((x) => !x.added && x.globs.includes('deploy/**'));
+  const byOrg = applyLayers(viewOfPolicy(policy), [org(off)]);
+  assert.deepEqual(byOrg.problems, []);
+  assert.equal(has(byOrg), false);
+  const asked = applyLayers(viewOfPolicy(policy), [project(off)]);
+  assert.equal(has(asked), true);
+  assert.deepEqual(asked.pending.map((p) => p.id), ['unreserve dum-e deploy/**']);
+  assert.equal(has(applyLayers(viewOfPolicy(policy), [project(off)], ['unreserve dum-e deploy/**'])), false);
+  for (const layer of [org, project]) {
+    for (const [role, glob, why] of [['dum-e', '.github/**', /stays reserved/], ['dum-e', '**/Jenkinsfile', /stays reserved/], ['edith', 'docs/security/**', /stays reserved/], ['dum-e', 'src/**', /is not a path the pack reserves for dum-e/], ['herbie', 'deploy/**', /is not a path the pack reserves for herbie/]]) {
+      const r = applyLayers(viewOfPolicy(policy), [layer({ reservedPaths: { [role]: { remove: [glob] } } })]);
+      assert.equal(r.problems.length, 1, `${role} ${glob}`);
+      assert.match(r.problems[0], why);
+      assert.deepEqual(r.view.reservedPaths, policy.reservedPaths);
+    }
+  }
+});
+
+test('reserved paths: a wrong shape, an unknown role and a read-only role are problems', () => {
+  for (const [data, why] of [
+    [{ reservedPaths: ['apps/web/**'] }, /must be an object of role to/],
+    [{ reservedPaths: { nobody: { add: ['a/**'] } } }, /is not a role of this pack/],
+    [{ reservedPaths: { friday: { keep: ['a/**'] } } }, /must be \{ "add"/],
+    [{ reservedPaths: { friday: { add: ['../a/**'] } } }, /must be a plain path inside the project/],
+  ]) {
+    const r = applyLayers(viewOfPolicy(policy), [project(data)]);
+    assert.equal(r.problems.length, 1, JSON.stringify(data));
+    assert.match(r.problems[0], why);
+  }
+  const readOnly = Object.entries(policy.callers).find(([, v]) => Array.isArray(v.writePaths) && !v.writePaths.length)?.[0];
+  if (readOnly) assert.match(applyLayers(viewOfPolicy(policy), [project({ reservedPaths: { [readOnly]: { add: ['a/**'] } } })]).problems[0], /is read-only in this pack/);
+});
+
+test('hook: a path the project file keeps for a role is refused to the others, through the file tools and the shell', (t) => {
+  const f = fixture(); t.after(f.done);
+  f.project({ reservedPaths: { friday: { add: ['apps/web/**'] }, herbie: { add: ['apps/expense-api/**', '.github/**', 'docs/security/**'] } } });
+  assert.equal(f.edit('apps/web/src/a.tsx', 'friday').decision, 'pass');
+  const r = f.edit('apps/web/src/a.tsx');
+  assert.equal(r.decision, 'deny');
+  assert.match(r.reason, /is a path this project's policy keeps for named roles\. Only friday writes it/);
+  assert.equal(f.sh('touch apps/web/src/a.tsx').decision, 'deny');
+  assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'pass');
+  assert.equal(f.edit('apps/expense-api/src/a.ts', 'friday').decision, 'deny');
+  assert.equal(f.edit('libs/shared/a.ts', 'friday').decision, 'pass', 'a path no rule names stays open');
+  // Keeping a path for a role does not give it a path the pack keeps for another.
+  assert.match(f.edit('.github/workflows/ci.yml').reason, /Only dum-e writes it/);
+  assert.match(f.edit('docs/security/report.md').reason, /Only edith writes it/);
+  assert.equal(f.edit('.github/workflows/ci.yml', 'dum-e').decision, 'deny', 'and the role the pack names is now held by the project\'s rule too');
+});
+
+test('hook: a deployment folder taken off the reserved list is open to the roles that write code, once approved', (t) => {
+  const f = fixture(); t.after(f.done);
+  assert.match(f.edit('deploy/notes.ts').reason, /is a container or deployment file\. Only dum-e writes it/);
+  f.project({ reservedPaths: { 'dum-e': { remove: ['deploy/**'] } } });
+  assert.equal(f.edit('deploy/notes.ts').decision, 'deny', 'a request only, until the user approves it');
+  f.approve('unreserve dum-e deploy/**');
+  assert.equal(f.edit('deploy/notes.ts').decision, 'pass');
+  assert.equal(f.edit('deploy/Dockerfile').decision, 'deny', 'a container file is still kept by its own pattern');
+  assert.equal(f.edit('infra/main.ts').decision, 'deny');
+  f.project({ reservedPaths: { 'dum-e': { remove: ['.github/**'] } } });
+  assert.match(f.edit('src/a.ts').reason, /policy layer file has a problem/);
+});

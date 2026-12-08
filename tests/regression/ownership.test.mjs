@@ -2,7 +2,10 @@
 // the role an entry of the plan's file list names, and the handoff that lists a file when stages work at the same time.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project } from './harness.mjs';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { project, RUN, TMP } from './harness.mjs';
 
 const PLAN = (lines) => `ticket: EXP-7
 title: Approval limit
@@ -66,8 +69,8 @@ test('the gate refuses a file list whose brackets do not hold a role that can wr
     ['- new: `src/a.ts` (backend)', /must hold the role that writes the file \(.*herbie.*\), and they hold "backend"/],
     ['- new: `src/a.ts` ()', /must hold the role that writes the file/],
     ['- new: `src/a.ts` (edith)', /must hold the role that writes the file/],
-    ['- new: `.github/workflows/ci.yml` (herbie)', /is given to herbie, but it is a pipeline, container, deployment or repository tooling file, which only dum-e writes/],
-    ['- new: `apps/api/Dockerfile` (herbie, dum-e)', /is given to herbie, but it is a pipeline/],
+    ['- new: `.github/workflows/ci.yml` (herbie)', /is given to herbie, but it is a pipeline or repository tooling file, which only dum-e writes/],
+    ['- new: `apps/api/Dockerfile` (herbie, dum-e)', /is given to herbie, but it is a container or deployment file, which only dum-e writes/],
     ['- new: `docs/security/x.md` (herbie)', /is given to herbie, but it is a security report, which only edith writes/],
     ['- new: `node_modules/x/index.js` (herbie)', /cannot be approved/],
   ]) {
@@ -143,7 +146,7 @@ test('a reserved file changed by a route the hook does not read fails the stage 
   f.write('.github/workflows/ci.yml', 'on: push\n'); // as a script run by the role would write it
   const r = end(f, 'backend', ['.github/workflows/ci.yml', 'src/a.ts']);
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /changed a pipeline, container, deployment or repository tooling file, which only dum-e writes: \.github\/workflows\/ci\.yml/);
+  assert.match(r.out, /changed a pipeline or repository tooling file, which only dum-e writes: \.github\/workflows\/ci\.yml/);
 });
 
 test('a file the list gives to another role, changed by a route the hook does not read, fails the stage', () => {
@@ -153,4 +156,88 @@ test('a file the list gives to another role, changed by a route the hook does no
   const r = end(f, 'backend', ['apps/web/src/Limit.tsx']);
   assert.notEqual(r.code, 0);
   assert.match(r.out, /changed a file that is given to friday in the plan docs\/changes\/EXP-7\/plan\.md, not to herbie: apps\/web\/src\/Limit\.tsx/);
+});
+
+test('build output that git ignores, at any depth, is not part of a stage\'s change; a file git does not ignore still is', () => {
+  const f = project();
+  f.write('.gitignore', 'dist/\n*.log\n');
+  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "ignore build output"');
+  f.must('start', '--models', 'sonnet');
+  f.must('skip', ...SKIPPED, 'frontend', 'infrastructure', '--by', 'Sam', '--why', 'not needed here');
+  f.planned();
+  begin(f, 'backend');
+  f.write('apps/expense-api/src/limit.ts', 'export const LIMIT = 1000;\n');
+  f.write('apps/expense-api/dist/main.js', 'built\n'); // a build the role ran
+  f.write('libs/shared/dist/index.js', 'built\n');
+  f.write('apps/expense-api/build.log', 'ok\n');
+  let r = end(f, 'backend', ['apps/expense-api/src/limit.ts']);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /1 file\(s\) changed\. 3 more changed that git ignores/);
+  // Ignoring a file does not hide one that is kept for a role, or one git already tracks.
+  f.must('begin', 'backend');
+  f.write('apps/expense-api/dist/Dockerfile', 'FROM scratch\n');
+  f.write('apps/expense-api/out/main.js', 'built\n');
+  r = end(f, 'backend', ['apps/expense-api/src/limit.ts']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /changed a container or deployment file, which only dum-e writes: apps\/expense-api\/dist\/Dockerfile/);
+  assert.match(r.out, /does not list under "changed": apps\/expense-api\/out\/main\.js/);
+});
+
+test('a folder inside the project that is a git repository of its own is not written, and a change there fails the stage', () => {
+  const f = build(null, ['frontend', 'infrastructure']).planned();
+  f.sh('mkdir -p services/billing && git -C services/billing init -q');
+  begin(f, 'backend');
+  const r = write(f, 'herbie', 'services/billing/src/a.ts');
+  assert.equal(r.decision, 'deny');
+  assert.match(r.reason, /is inside another git repository \(services\/billing\/\)\. This team works only in the repository its run was started in/);
+  assert.equal(f.bash('herbie', 'echo x > services/billing/src/a.ts').decision, 'deny');
+  assert.equal(write(f, 'herbie', 'services/orders/src/a.ts').decision, 'pass', 'a plain folder beside it is the project\'s own');
+  f.write('services/billing/src/a.ts', 'export const a = 1;\n'); // by a route the hook does not read
+  const e = end(f, 'backend', ['services/billing/src/a.ts']);
+  assert.notEqual(e.code, 0);
+  assert.match(e.out, /changed a file inside another git repository \(services\/billing\/\): services\/billing\/src\/a\.ts/);
+});
+
+test('a run starts only at the top of one repository: a folder above several, or below the top, is named as such', () => {
+  const f = project();
+  const at = (dir) => spawnSync('node', [RUN, 'start', '--models', 'sonnet'], { env: { ...f.env, CLAUDE_PROJECT_DIR: dir }, cwd: dir, encoding: 'utf8' });
+  const below = at(f.file('apps/expense-api'));
+  assert.notEqual(below.status, 0);
+  assert.match(below.stderr, /This folder is not the top of a git repository: it is inside .*fx-\d+\. The team works from the top folder of one repository/);
+  const parent = fs.mkdtempSync(path.join(TMP, 'parent-'));
+  for (const name of ['api', 'web', 'group/mobile']) { fs.mkdirSync(path.join(parent, name), { recursive: true }); spawnSync('git', ['init', '-q'], { cwd: path.join(parent, name) }); }
+  const above = at(parent);
+  assert.notEqual(above.status, 0);
+  assert.match(above.stderr, /This folder is not a git repository\. It holds 3: api, group\/mobile, web\. The team works in one repository at a time/);
+  assert.equal(fs.existsSync(path.join(parent, '.agent-team')), false, 'nothing was written there');
+  const empty = fs.mkdtempSync(path.join(TMP, 'empty-'));
+  assert.match(at(empty).stderr, /This folder is not a git repository, and this pack commits its work/);
+});
+
+test('a path the project\'s policy file keeps for a role holds at the gate and at the end of a stage', () => {
+  const keep = (f) => { f.write('agent-team.policy.json', JSON.stringify({ version: 1, reservedPaths: { friday: { add: ['apps/web/**'] } } })); f.sh('git add -A && git -c commit.gpgsign=false commit -qm "policy"'); };
+  const a = project(); keep(a);
+  a.must('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
+  a.write('docs/changes/EXP-7/plan.md', PLAN(['- new: `apps/web/src/Limit.tsx` (herbie)']));
+  a.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-7"');
+  a.must('start', '--models', 'sonnet', '--ticket', 'EXP-7');
+  a.must('skip', ...SKIPPED, '--by', 'Sam', '--why', 'not needed here');
+  a.must('begin', 'test-plan');
+  a.hook('karen', 'Read', { file_path: a.file('nx.json') });
+  a.write('docs/test/EXP-7.md', '# plan\n');
+  a.inbox('test-plan');
+  a.must('end', 'test-plan');
+  const gate = a.run('approve', 'plan', '--by', 'Sam');
+  assert.notEqual(gate.code, 0);
+  assert.match(gate.out, /`apps\/web\/src\/Limit\.tsx` is given to herbie, but it is a path this project's policy keeps for named roles, which only friday writes/);
+
+  const b = project(); keep(b);
+  b.must('start', '--models', 'sonnet');
+  b.must('skip', ...SKIPPED, 'frontend', 'infrastructure', '--by', 'Sam', '--why', 'not needed here');
+  b.planned();
+  begin(b, 'backend');
+  b.write('apps/web/src/Limit.tsx', 'export {};\n'); // by a route the hook does not read
+  const r = end(b, 'backend', ['apps/web/src/Limit.tsx']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /changed a path this project's policy keeps for named roles, which only friday writes: apps\/web\/src\/Limit\.tsx/);
 });

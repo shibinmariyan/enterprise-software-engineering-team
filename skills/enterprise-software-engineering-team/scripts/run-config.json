@@ -533,6 +533,17 @@
         ".azure-pipelines/**",
         "bitbucket-pipelines.yml",
         ".circleci/**",
+        ".devcontainer/**",
+        ".husky/**",
+        ".githooks/**"
+      ],
+      "roles": [
+        "dum-e"
+      ],
+      "what": "a pipeline or repository tooling file"
+    },
+    {
+      "globs": [
         "**/Dockerfile",
         "**/Dockerfile.*",
         "**/*.dockerfile",
@@ -553,15 +564,13 @@
         "helm/**",
         "charts/**",
         "deploy/**",
-        "docker/**",
-        ".devcontainer/**",
-        ".husky/**",
-        ".githooks/**"
+        "docker/**"
       ],
       "roles": [
         "dum-e"
       ],
-      "what": "a pipeline, container, deployment or repository tooling file"
+      "what": "a container or deployment file",
+      "adjustable": true
     },
     {
       "globs": [

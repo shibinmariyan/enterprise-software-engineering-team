@@ -156,6 +156,7 @@ The open limits:
 
 - **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
 - **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
+- **The team writes in one repository.** A run starts only in the top folder of a git repository. A repository inside the project, such as a submodule or a second clone, is refused to every role by the hook, and a change there fails the stage.
 - **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
 - **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
 - **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.

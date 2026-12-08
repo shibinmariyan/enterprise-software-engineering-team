@@ -16,7 +16,12 @@
 - Changed: when stages work at the same time, a changed file that two of their roles could both have written belongs to the stage whose handoff lists it. A file no handoff lists fails the stage that ends last. A file two handoffs list fails the second.
 - A policy file can hold a role to folders again: remove `**` from its write paths and add the folders.
 - The role files and the orchestrator's skill no longer name folders. VISION records the layout in the project facts at onboarding.
-- Not changed, and listed in `LIMITATIONS.md`: the list of reserved files is fixed; nested build output is not ignored; a parent folder that holds several repositories is not supported.
+- New: a policy file can change the reserved paths. `reservedPaths.<role>.add` keeps a path for a role and needs no approval; it is checked beside the pack's own rules and cannot open a path the pack keeps. `reservedPaths.<role>.remove` takes a container or deployment path off the pack's list, directly in the organisation file and on your approval in the project file. Pipeline and repository tooling files, each role's documents and the pack's records cannot be taken off.
+- Changed: the reserved rule for DUM-E is now two rules, one for pipeline and repository tooling files and one for container and deployment files. The words in a refusal changed with it.
+- Changed: a changed file that git ignores is not counted as part of a stage's change, at any depth. Before, `apps/api/dist/` in a workspace failed the stage. A file kept for a role, a forbidden path and a file git tracks are still counted. The stage's result says how many files were left out.
+- New: no role writes inside a second git repository in the project folder (a submodule, a nested clone). The hook refuses the write and the run script fails a stage that changed a file there.
+- Changed: `start` in a folder that is not the top of a repository says why. In a folder that holds repositories it lists them; in a folder below the top of one it names the top.
+- Not changed, and listed in `LIMITATIONS.md`: a run works in one repository, so work that spans two needs a run in each.
 - One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - Every role may read the tracker and a ticket's status log, and JARVIS gives each role the ticket id. Only the run script writes them.

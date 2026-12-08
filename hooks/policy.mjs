@@ -52,7 +52,7 @@ const LAYER_TEXT = 'The policy files (`agent-team.policy.json` in the project, a
 const COMMITS = /(^|[\s;&|(])git(\s+(-[Cc]\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+(commit|merge|cherry-pick|revert|am)(\s|$)/;
 
 /** Decides one call. Pure: no file access. `run` is the active run id or null. `state` is the run's record and the current branch, read by the caller when the pack limits commits. Returns { decision, reason, categories, caller } or null to pass. */
-export function decide(policy, input, projectDir, run, real = (p) => p, state = null, packRoots = []) {
+export function decide(policy, input, projectDir, run, real = (p) => p, state = null, packRoots = [], inRepo = (p) => fs.existsSync(p)) {
   const tool = String(input.tool_name || '');
   const args = input.tool_input || {};
   const type = input.agent_type;
@@ -79,12 +79,21 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     ? `${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).` : null);
   // Some paths belong to named roles, wherever a role's write paths reach: pipeline and container files (a pipeline runs with the
   // repository's secrets), each role's own documents under docs/, and the pack's records and tool folders, which no role writes.
-  // A path that matches any rule may be written only by a role that a matching rule names.
+  // A path that matches any rule may be written only by a role that a matching rule names. The rules a policy layer adds are
+  // checked on their own, beside the pack's: a layer can keep a path for a role, and cannot open one the pack keeps.
   const reserved = (r, dir = false) => {
     const hit = (policy.reservedPaths || []).filter((x) => x.globs.some((g) => globToRegExp(g).test(r) || (dir && globToRegExp(g).test(`${r}/x`))));
-    if (!hit.length || hit.some((x) => x.roles.includes(caller))) return null;
-    const owners = [...new Set(hit.flatMap((x) => x.roles))];
-    return `${r} is ${hit[0].what}. ${owners.length ? `Only ${owners.join(', ')} writes it` : 'No role writes it'}. Do not write it. Report in your reply what needs to change in it and why.`;
+    const closed = [hit.filter((x) => !x.added), hit.filter((x) => x.added)].find((set) => set.length && !set.some((x) => x.roles.includes(caller)));
+    if (!closed) return null;
+    const owners = [...new Set(closed.flatMap((x) => x.roles))];
+    return `${r} is ${closed[0].what}. ${owners.length ? `Only ${owners.join(', ')} writes it` : 'No role writes it'}. Do not write it. Report in your reply what needs to change in it and why.`;
+  };
+  // The team works in one repository: the one its run was started in. A folder inside the project with a `.git` of its own
+  // (a second clone, a submodule) is another repository, which the run neither measures as its own nor commits.
+  const otherRepo = (r) => {
+    const parts = r.split('/');
+    for (let i = 1; i < parts.length; i++) { const dir = parts.slice(0, i).join('/'); if (inRepo(path.join(projectDir, dir, '.git'))) return `${r} is inside another git repository (${dir}/). This team works only in the repository its run was started in. Do not write it. Stop and report what needs to change there; the user starts a run in that repository.`; }
+    return null;
   };
   // The file list the user approved with the ticket's plan (the run script records it at the gate). While it is in force,
   // a role writes a file only when the list names it or the user allowed it since. A document under docs/ needs no entry.
@@ -161,7 +170,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
       if (/\/(approvals|receipts|log|snapshots)\/|\/run\.json$|\/ACTIVE$/.test(inside)) return deny('Approvals, receipts, snapshots and the log are written only by the pack\'s scripts.');
       if (run && !(new RegExp(`^/${run}/(plan\\.md|decisions\\.md|commit-msg\\.md|notes/(skip|flag-[A-Za-z0-9-]+)\\.md)$`).test(inside) || (!policy.handoffs && new RegExp(`^/${run}/handoffs/[A-Za-z0-9-]+\\.json$`).test(inside)))) return deny(MAIN_EDIT);
     } else if (outsidePaths(r)) return deny(outsidePaths(r));
-    else if (caller !== 'orchestrator' && (reserved(r) || offList(r))) return deny(reserved(r) || offList(r));
+    else if (caller !== 'orchestrator' && (otherRepo(r) || reserved(r) || offList(r))) return deny(otherRepo(r) || reserved(r) || offList(r));
     if (any(policy.secretPaths, ` ${r}`)) cats.add('secret-access');
   } else if (tool === 'Bash') {
     // A shell call may ask the host to run it outside the sandbox. The host ignores that only when the user's settings say so, so the pack refuses it too.
@@ -209,7 +218,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
         const r = rel(t);
         if (!r || r.startsWith('..') || r.startsWith(runBase) || skip.some((re) => re.test(r) || re.test(`${r}/x`))) continue;
         if (outsidePaths(r, true)) return deny(outsidePaths(r, true));
-        if (reserved(r, true) || offList(r)) return deny(reserved(r, true) || offList(r));
+        if (otherRepo(r) || reserved(r, true) || offList(r)) return deny(otherRepo(r) || reserved(r, true) || offList(r));
       }
     }
     for (const seg of segments(shown)) {
