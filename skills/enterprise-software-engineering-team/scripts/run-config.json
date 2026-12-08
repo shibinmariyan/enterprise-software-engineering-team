@@ -1,4 +1,13 @@
 {
+  "commit": {
+    "after": "qa",
+    "branchHint": "`feature/<ticket-id>-<short-name>`, `bugfix/<ticket-id>-<short-name>` or `hotfix/<ticket-id>-<short-name>`",
+    "branchPattern": "^(feature|bugfix|hotfix)/[A-Za-z0-9][A-Za-z0-9._-]*$",
+    "protectedBranches": [
+      "main",
+      "master"
+    ]
+  },
   "commits": true,
   "forbiddenPaths": [],
   "gates": {
@@ -493,7 +502,13 @@
     "coverage/**",
     "test-results/**",
     ".pytest_cache/**",
-    "**/__pycache__/**"
+    "**/__pycache__/**",
+    ".nx/**",
+    "dist/**",
+    "build/**",
+    ".turbo/**",
+    ".next/**",
+    "**/*.tsbuildinfo"
   ],
   "maxFixCycles": 3,
   "maxRetries": 1,
@@ -599,6 +614,10 @@
       ]
     }
   },
+  "secretPaths": [
+    "(^|[\\s/])(\\.env(\\.[\\w.-]+)?|\\.envrc|id_(rsa|dsa|ecdsa|ed25519)|[\\w.-]+\\.(pem|p12|pfx|key|keystore|jks|ppk|kdbx|crt|cer|der|tfvars|tfstate)(\\.backup)?|\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.htpasswd|\\.vault-token|[\\w.-]*credentials(\\.(json|ya?ml|toml|ini|txt|csv|xml|properties))?|[\\w.-]*secrets?(\\.[\\w-]+)*\\.(json|ya?ml|toml|env|txt|ini|properties)|service[-_]?account[\\w.-]*\\.json|kubeconfig)$",
+    "(\\.ssh(/|\\s|$)|\\.aws(/|\\s|$)|\\.gnupg(/|\\s|$)|\\.kube/config|\\.docker/config\\.json|\\.config/gcloud)"
+  ],
   "solo": false,
   "stages": [
     {

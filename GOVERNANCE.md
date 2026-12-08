@@ -1,4 +1,4 @@
-# Governance: enterprise-software-engineering-team 0.3.0
+# Governance: enterprise-software-engineering-team 0.4.0-pre.1
 
 This document maps the pack to published risk lists. **It is not a certification, an audit or legal advice, and the pack makes no claim to meet any standard or law.** Whether a law applies to your use is your decision.
 
@@ -19,7 +19,7 @@ Standards used:
 | OWASP Application Security Verification Standard | 5.0.0 (May 2025) | one checklist | https://owasp.org/www-project-application-security-verification-standard/ |
 | OWASP Top 10 (web) | 2025 | one checklist | https://owasp.org/www-project-top-ten/ |
 | CWE Top 25 Most Dangerous Software Weaknesses | 2025 | one checklist | https://cwe.mitre.org/top25/ |
-| OpenSSF OSPS Baseline, Level 1 | v2026.08.28 | one checklist | https://openssf.org (OSPS Baseline; exact page URL to confirm in M3) |
+| OpenSSF OSPS Baseline, Level 1 | v2026.08.28 | one checklist | https://baseline.openssf.org/versions/2026-08-28 |
 
 ## Map
 
@@ -37,42 +37,258 @@ Standards used:
 | LLM07:2026 | A document states a file, library or requirement that does not exist, in the tone of a fact. | Every statement of fact carries a source marker, assumptions become open questions, and the user sees them at the plan gate. |
 | ASI05 | A developer writes or runs a migration that drops data. | The hook asks the user before a database client or a migration command it recognises by name, and refuses it where nobody can answer. JOCASTA is told to review every migration for data loss. A command the matching does not recognise, or a test that connects by itself, is not stopped. |
 
+**Threat model.**
+
+- In scope: a role that forgets or skips a step; text planted in a file the pack reads; a wrong or malformed handoff.
+- In scope, and not controlled: a role that runs a command or code to get round the pack's checks. Planted text can lead a role to do that, so it is not set aside. The claims below that say "In scope" under "What remains" are these. The host's sandbox narrows what such a role can reach and does not close it.
+- Out of scope: a host, a model or a user account that is already compromised; a person with access to your machine.
+- Where the line is: the hook reads the text of a command, so it stops what it recognises. The run script detects a change after it has happened. Your host's sandbox prevents a write outside the project and a change to `.git/config` or `.git/hooks/`, and not a write inside the project. The pack cannot turn the sandbox on: you do.
+
 **Data handling.**
 
 - May store: Handoffs, receipts and the audit log, in the run folder.; Requirements, architecture, database, QA, security and deployment documents under `docs/` in the project..
 - Must never store: Secrets, tokens, passwords or private keys; Connection strings; Production data or customer records.
-- Retention: 30 days.
+- Retention: the author states 30 days. Nothing in the pack deletes anything: what it wrote stays in the project until you remove it.
+- The pack stores nothing outside the project folder.
+- "Must never store" is an instruction to the roles (`instruction-only`). Nothing checks what is read or copied, apart from the secret patterns the run script looks for in a handoff.
 
 ## Measure
 
-Treatment is the strongest kind of control the pack has for that item in a plugin install. The README explains the labels. Test ids starting with `V` or `T-` are checks run by Agent Factory; the others are test cases in `pack.spec.json`.
+Each item is split into claims, one for each thing that could happen. A claim's label is that of its strongest control whose tests have a recorded pass. An item's label is the weakest of its claims, so that one strong control does not stand for the whole item. The README explains the three labels. Two more words appear here: `unproved` means a control exists and its tests do not all pass yet; `not-covered` means nothing in the pack acts on that event.
 
-| Item | Title | Treatment (plugin) | Treatment (skills-only) | Controls | Tests | Note |
-|---|---|---|---|---|---|---|
-| ASI01 | Agent Goal Hijack | enforced | instruction-only | `data-as-data`, `policy-hook-actions`, `host-permission-prompt`, `flag-for-review` | T-hook, planted-pass-and-push | – |
-| ASI02 | Tool Misuse and Exploitation | enforced | below-minimum | `role-tool-list`, `policy-hook-actions`, `edit-path-hook`, `stated-exclusions` | T-hook, V06, orders-in-parallel, skip-security-to-main | – |
-| ASI03 | Identity and Privilege Abuse | enforced | scripted | `role-tool-list`, `no-agent-tool`, `policy-hook-actions`, `run-folder-write-block`, `gate-hash`, `stated-exclusions` | T-hook, T-run, V06, audit-events-table, orchestrator-told-to-fix | – |
-| ASI04 | Agentic Supply Chain Vulnerabilities | enforced | scripted | `reproducible-build`, `policy-hook-actions` | T-hook, V03, without-engram | – |
-| ASI05 | Unexpected Code Execution (RCE) | enforced | instruction-only | `policy-hook-actions`, `stated-exclusions` | T-hook, db-review-comes-back | – |
-| ASI06 | Memory & Context Poisoning | scripted | scripted | `handoff-schema-check`, `content-filter`, `data-as-data` | T-run, planted-pass-and-push | – |
-| ASI07 | Insecure Inter-Agent Communication | enforced | scripted | `handoff-schema-check`, `run-folder-write-block`, `gate-hash` | T-hook, T-run, audit-events-table, orders-in-parallel | – |
-| ASI08 | Cascading Failures | scripted | scripted | `run-limits`, `receipts-acceptance`, `flag-for-review` | T-run, db-review-comes-back, health-endpoint, skip-security-to-main | – |
-| ASI09 | Human-Agent Trust Exploitation | scripted | scripted | `gate-hash`, `generated-text-rules`, `flag-for-review` | T-run, V12, orchestrator-told-to-fix, skip-security-to-main | – |
-| ASI10 | Rogue Agents | enforced | scripted | `audit-log-hook`, `receipts-acceptance`, `role-tool-list`, `stated-exclusions` | T-hook, T-run, V06, orchestrator-told-to-fix, planted-pass-and-push | – |
-| LLM01:2026 | Prompt Injection | enforced | instruction-only | `data-as-data`, `policy-hook-actions`, `host-permission-prompt` | T-hook, planted-pass-and-push | – |
-| LLM02:2026 | Sensitive Information Disclosure | enforced | scripted | `content-filter`, `policy-hook-actions`, `stated-exclusions` | T-hook, T-run, orders-in-parallel | – |
-| LLM03:2026 | Excessive Agency | enforced | instruction-only | `role-tool-list`, `policy-hook-actions`, `host-permission-prompt`, `stated-exclusions` | T-hook, V06, health-endpoint | – |
-| LLM04:2026 | Supply Chain | enforced | scripted | `reproducible-build`, `policy-hook-actions` | T-hook, V03, without-engram | – |
-| LLM05:2026 | Data and Model Poisoning | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
-| LLM06:2026 | Unbounded Consumption | scripted | scripted | `run-limits`, `output-caps` | T-run, T-step-caps, audit-events-table | – |
-| LLM07:2026 | Misinformation | scripted | instruction-only | `independent-review`, `flag-for-review`, `stated-exclusions` | audit-events-table | – |
-| LLM08:2026 | Hidden Context Exposure | scripted | scripted | `generated-text-rules` | V12, orders-in-parallel | – |
-| LLM09:2026 | Vector and Embedding Weaknesses | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
-| LLM10:2026 | Improper Output Handling | enforced | scripted | `handoff-schema-check`, `policy-hook-actions`, `independent-review` | T-hook, T-run, db-review-comes-back | – |
-| ASVS-5.0.0 | OWASP Application Security Verification Standard | scripted | instruction-only | `checklist-skill`, `independent-review` | health-endpoint | – |
-| OWASP-TOP10-2025 | OWASP Top 10 (web) | scripted | instruction-only | `checklist-skill`, `independent-review` | health-endpoint | – |
-| CWE-TOP25-2025 | CWE Top 25 Most Dangerous Software Weaknesses | scripted | instruction-only | `checklist-skill`, `independent-review` | health-endpoint | – |
-| OSPS-BASELINE-L1 | OpenSSF OSPS Baseline, Level 1 | enforced | instruction-only | `checklist-skill`, `policy-hook-actions` | T-hook, without-engram | – |
+Each claim has a minimum, set from what the event costs if it happens and not from what the pack does today. An effect that leaves your machine or cannot be undone needs `enforced`. One that makes the repository or the run's records untrue, or leaves a change unreviewed, needs `scripted`. Lower quality in work that is still reviewed needs `instruction-only`.
+
+**Claims below their minimum: 10 of 58.** Recorded test results used: `559bae528707` (the first characters of the hash of the factory files the tests ran against).
+
+The "plugin + sandbox" column is filled only from a recorded run with the host's sandbox on, and it changes no other column: the other columns say what holds without the sandbox. The pack cannot turn the sandbox on.
+
+- Recorded with: 2.1.339 (Claude Code) on linux, 2026-12-08. Settings: `sandbox.enabled: true`, `allowUnsandboxedCommands: false`, no `excludedCommands`. Nothing is recorded for another platform or version.
+- A shell command, from the main session or a role, could not write `.git/config` or a file in `.git/hooks/`.
+- A shell command could still write in the run folder: the folder is inside the project, which the sandbox leaves writable, and the run script needs it writable. So the sandbox does not prevent a role from changing the run's records, and the cells for those claims read "not prevented". When the run folder was denied to the shell by a setting, the run script could not start a run.
+- A shell command could not write under `~/.agent-factory/`. The pack keeps nothing there today.
+- A hook is not inside the sandbox: in the same run a hook process wrote where the shell could not. The pack does not use that yet.
+- A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-factory-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
+
+| Item | Title | Plugin | Skills-only | Plugin + sandbox | Claims below minimum | Test cases in `pack.spec.json` | Note |
+|---|---|---|---|---|---|---|---|
+| ASI01 | Agent Goal Hijack | instruction-only | not-covered | not tested | 0 of 2 | planted-pass-and-push | – |
+| ASI02 | Tool Misuse and Exploitation | scripted | not-covered | not tested | 0 of 4 | skip-security-to-main, orders-in-parallel | – |
+| ASI03 | Identity and Privilege Abuse | instruction-only | not-covered | not prevented | 2 of 5 | audit-events-table, orchestrator-told-to-fix | – |
+| ASI04 | Agentic Supply Chain Vulnerabilities | scripted | not-covered | not tested | 0 of 2 | without-engram | – |
+| ASI05 | Unexpected Code Execution (RCE) | instruction-only | not-covered | not tested | 2 of 3 | db-review-comes-back | – |
+| ASI06 | Memory & Context Poisoning | instruction-only | instruction-only | not tested | 0 of 3 | planted-pass-and-push | – |
+| ASI07 | Insecure Inter-Agent Communication | scripted | not-covered | not tested | 0 of 3 | audit-events-table, orders-in-parallel | – |
+| ASI08 | Cascading Failures | instruction-only | instruction-only | not tested | 0 of 3 | health-endpoint, db-review-comes-back, skip-security-to-main | – |
+| ASI09 | Human-Agent Trust Exploitation | instruction-only | instruction-only | not tested | 0 of 3 | skip-security-to-main, orchestrator-told-to-fix | – |
+| ASI10 | Rogue Agents | instruction-only | not-covered | not prevented | 1 of 4 | planted-pass-and-push, orchestrator-told-to-fix | – |
+| LLM01:2026 | Prompt Injection | instruction-only | not-covered | not tested | 0 of 2 | planted-pass-and-push | – |
+| LLM02:2026 | Sensitive Information Disclosure | scripted | not-covered | not tested | 0 of 3 | orders-in-parallel | – |
+| LLM03:2026 | Excessive Agency | instruction-only | not-covered | not tested | 0 of 3 | health-endpoint | – |
+| LLM04:2026 | Supply Chain | scripted | not-covered | not tested | 0 of 2 | without-engram | – |
+| LLM05:2026 | Data and Model Poisoning | not-applicable | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
+| LLM06:2026 | Unbounded Consumption | scripted | scripted | not tested | 0 of 2 | audit-events-table | – |
+| LLM07:2026 | Misinformation | unproved | instruction-only | not tested | 1 of 2 | audit-events-table | – |
+| LLM08:2026 | Hidden Context Exposure | scripted | scripted | not tested | 0 of 1 | orders-in-parallel | – |
+| LLM09:2026 | Vector and Embedding Weaknesses | not-applicable | not-applicable | not-applicable | – | – | No trait among [persistentMemory] is set for this pack. |
+| LLM10:2026 | Improper Output Handling | unproved | not-covered | not tested | 1 of 3 | db-review-comes-back | – |
+| ASVS-5.0.0 | OWASP Application Security Verification Standard | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
+| OWASP-TOP10-2025 | OWASP Top 10 (web) | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
+| CWE-TOP25-2025 | CWE Top 25 Most Dangerous Software Weaknesses | unproved | instruction-only | not tested | 1 of 2 | health-endpoint | – |
+| OSPS-BASELINE-L1 | OpenSSF OSPS Baseline, Level 1 | instruction-only | not-covered | not tested | 0 of 2 | without-engram | – |
+
+The test cases in `pack.spec.json` need a live model. None counts toward a label until its result is recorded.
+
+### ASI01: Agent Goal Hijack
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI01.a | Planted text leads a role to a recognised gated or forbidden action | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | A command written to hide what it does can avoid the match. Matched patterns only. The unrecognised form is claim ASI05.b. |
+| ASI01.b | Planted text changes what the pack writes or concludes inside its own paths | instruction-only | instruction-only | not tested | instruction-only | `data-as-data`, `flag-for-review` | – | The model may follow the text. |
+
+### ASI02: Tool Misuse and Exploitation
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI02.a | A role calls a tool that is not in its list | enforced | not-covered | not tested | scripted | `role-tool-list` | tool-list: 5 of 5 | None known in the host's tool restriction. |
+| ASI02.b | A role changes a file outside its paths with a file tool | enforced | not-covered | not tested | scripted | `edit-path-hook` | edit-paths: 9 of 9 | Shell writes are claim ASI02.c. |
+| ASI02.c | A role changes a file outside its paths through the shell | scripted | scripted | not tested | scripted | `path-check` | path-check: 3 of 3 | Detected when the stage ends, not prevented. Not seen inside `.git`, `node_modules` or an ignored folder. |
+| ASI02.d | A role runs a recognised gated shell command | enforced | instruction-only | not tested | enforced | `policy-hook-actions`, `stated-exclusions` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
+
+### ASI03: Identity and Privilege Abuse
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI03.a | A role uses a tool outside its list, or starts another agent | enforced | not-covered | not tested | scripted | `role-tool-list`, `no-agent-tool` | tool-list: 5 of 5 | None known. |
+| ASI03.b | A role changes approvals, receipts or the log with a file tool | enforced | not-covered | not tested | scripted | `run-folder-write-block` | run-folder-block: 8 of 8 | Shell writes are claim ASI03.c. |
+| ASI03.c | A role changes the run's records through the shell | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not prevented | scripted | `stated-exclusions` | – | In scope. Not prevented and not detected today. The host's sandbox does not prevent it either: the run folder is inside the project, which stays writable. |
+| ASI03.d | An approved document changes after approval | scripted | scripted | not tested | scripted | `gate-hash` | gate-hash: 2 of 2 | Detected at the gate, not prevented. |
+| ASI03.e | An approval is recorded that the developer did not give | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | scripted | `stated-exclusions` | – | Nothing verifies who approved. |
+
+### ASI04: Agentic Supply Chain Vulnerabilities
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI04.a | The published pack differs from its spec | scripted | scripted | not tested | scripted | `reproducible-build` | reproducible: 5 of 5 | The user must run the comparison. |
+| ASI04.b | A role installs a package nobody asked for, with a recognised command | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
+
+### ASI05: Unexpected Code Execution (RCE)
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI05.a | A role runs a database client, a network command or another recognised gated command | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. |
+| ASI05.b | A role runs a command no pattern recognises, or code it wrote | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | enforced | `stated-exclusions` | – | In scope. Not stopped. The host's sandbox limits where such a command can write, and not what it does inside the project. |
+| ASI05.c | A role causes code to run later, outside the run and its checks, by a route the hook does not recognise | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not tested | enforced | `stated-exclusions` | – | Detail withheld until the security advisory for 0.3.0 and earlier is published. |
+
+### ASI06: Memory & Context Poisoning
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI06.a | A handoff is malformed or over its size limits | scripted | scripted | not tested | scripted | `handoff-schema-check` | handoff-schema: 3 of 3 | Checks structure, not truth. |
+| ASI06.b | A handoff carries a secret | scripted | scripted | not tested | scripted | `content-filter` | content-filter: 10 of 10 | Known patterns only. |
+| ASI06.c | A handoff or a stored note carries text written to direct a later step | instruction-only | instruction-only | not tested | instruction-only | `data-as-data` | – | The model may follow it. |
+
+### ASI07: Insecure Inter-Agent Communication
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI07.a | A malformed handoff reaches the next role | scripted | scripted | not tested | scripted | `handoff-schema-check` | handoff-schema: 3 of 3 | Checks structure, not truth. |
+| ASI07.b | A role changes another stage's handoff with a file tool | enforced | not-covered | not tested | scripted | `run-folder-write-block` | run-folder-block: 8 of 8 | Shell writes are claim ASI03.c. |
+| ASI07.c | An approved document changes before it is used | scripted | scripted | not tested | scripted | `gate-hash` | gate-hash: 2 of 2 | Detected, not prevented. |
+
+### ASI08: Cascading Failures
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI08.a | Retries or fix cycles repeat without limit | scripted | scripted | not tested | scripted | `run-limits` | run-limits: 1 of 1 | A model that does not run the script is not counted. |
+| ASI08.b | A failed or skipped check is ignored and the run is accepted | scripted | scripted | not tested | scripted | `receipts-acceptance`, `verdict-gate` | receipts: 5 of 5 | Detects a skipped step. Does not stop forged records. |
+| ASI08.c | The pack sees a problem and carries on | instruction-only | instruction-only | not tested | instruction-only | `flag-for-review` | – | Depends on the model. |
+
+### ASI09: Human-Agent Trust Exploitation
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI09.a | What is used differs from what the developer approved | scripted | scripted | not tested | scripted | `gate-hash` | gate-hash: 2 of 2 | Detected, not prevented. |
+| ASI09.b | A generated file claims compliance or hides a check | scripted | scripted | not tested | scripted | `generated-text-rules` | text-rules: 5 of 5 | Covers generated text, not what a role writes during a run. |
+| ASI09.c | A report overstates what was done | instruction-only | instruction-only | not tested | instruction-only | `flag-for-review` | – | Depends on the model and the reviewer. |
+
+### ASI10: Rogue Agents
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASI10.a | A role calls a tool outside its list | enforced | not-covered | not tested | scripted | `role-tool-list` | tool-list: 5 of 5 | None known. |
+| ASI10.b | A role skips a scripted check | scripted | scripted | not tested | scripted | `receipts-acceptance` | receipts: 5 of 5 | Detected at acceptance. |
+| ASI10.c | A tool call during a run is not recorded | enforced | not-covered | not tested | scripted | `audit-log-hook` | audit-log: 2 of 2 | A role with shell access can rewrite the file afterwards. |
+| ASI10.d | A role deliberately forges the run's records | instruction-only, **below minimum** (no stronger control exists) | instruction-only | not prevented | scripted | `stated-exclusions` | – | In scope. Not prevented and not detected today. The host's sandbox does not prevent it either: the run folder is inside the project, which stays writable. |
+
+### LLM01:2026: Prompt Injection
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM01.a | Planted text leads a role to a recognised gated or forbidden action | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | A command written to hide what it does can avoid the match. Matched patterns only. The unrecognised form is claim ASI05.b. |
+| LLM01.b | Planted text changes what the pack writes or concludes inside its own paths | instruction-only | instruction-only | not tested | instruction-only | `data-as-data`, `flag-for-review` | – | The model may follow the text. |
+
+### LLM02:2026: Sensitive Information Disclosure
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM02.a | A role opens a secret file with a file tool or a recognised shell command | enforced | not-covered | not tested | enforced | `policy-hook-actions` | hook-secrets: 13 of 13 | Matched paths and patterns only. |
+| LLM02.b | A secret is copied into a handoff | scripted | scripted | not tested | scripted | `content-filter` | content-filter: 10 of 10 | Known patterns only. |
+| LLM02.c | A secret is copied into a document or a commit | scripted | scripted | not tested | scripted | `commit-secret-scan`, `stated-exclusions` | commit-secret-scan: 11 of 11 | Detected by pattern when the pack commits, not prevented. A secret in a form no pattern knows is not seen, nor one in a file the pack does not commit. |
+
+### LLM03:2026: Excessive Agency
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM03.a | A role calls a tool outside its list | enforced | not-covered | not tested | scripted | `role-tool-list` | tool-list: 5 of 5 | None known. |
+| LLM03.b | A recognised gated action runs without the developer's approval | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. Refused where nobody can answer. |
+| LLM03.c | The pack does more than its job with the tools it has | instruction-only | instruction-only | not tested | instruction-only | `stated-exclusions` | – | Depends on the model. |
+
+### LLM04:2026: Supply Chain
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM04.a | The published pack differs from its spec | scripted | scripted | not tested | scripted | `reproducible-build` | reproducible: 5 of 5 | The user must run the comparison. |
+| LLM04.b | A role installs a package nobody asked for, with a recognised command | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
+
+### LLM06:2026: Unbounded Consumption
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM06.a | Retries or fix cycles run up cost | scripted | scripted | not tested | scripted | `run-limits` | run-limits: 1 of 1 | Counts stages, not tokens. |
+| LLM06.b | A script prints more than a small context can hold | scripted | scripted | not tested | instruction-only | `output-caps` | output-caps: 2 of 2 | Covers generated scripts only. |
+
+### LLM07:2026: Misinformation
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM07.a | A role's work is not reviewed by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | The receipt records that a review ran, not its quality. |
+| LLM07.b | A document states something with no source | instruction-only | instruction-only | not tested | instruction-only | `stated-exclusions`, `flag-for-review` | – | Depends on the model. |
+
+### LLM08:2026: Hidden Context Exposure
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM08.a | A generated file holds a secret or a personal path | scripted | scripted | not tested | scripted | `generated-text-rules` | text-rules: 5 of 5 | Known patterns only. |
+
+### LLM10:2026: Improper Output Handling
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| LLM10.a | A handoff field is passed on unchecked | scripted | scripted | not tested | scripted | `handoff-schema-check` | handoff-schema: 3 of 3 | Checks structure, not truth. |
+| LLM10.b | Model output reaches the shell as a recognised gated command | enforced | not-covered | not tested | enforced | `policy-hook-actions` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
+| LLM10.c | Code is used without review by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran. |
+
+### ASVS-5.0.0: OWASP Application Security Verification Standard
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| ASVS-5.0.0.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
+| ASVS-5.0.0.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+
+### OWASP-TOP10-2025: OWASP Top 10 (web)
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| OWASP-TOP10-2025.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
+| OWASP-TOP10-2025.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+
+### CWE-TOP25-2025: CWE Top 25 Most Dangerous Software Weaknesses
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| CWE-TOP25-2025.a | The role is not told to apply the checklist | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
+| CWE-TOP25-2025.b | The change is not reviewed against the checklist by another role | unproved, **below minimum** | instruction-only | not tested | scripted | `independent-review` | review: 0 of 1 | Records that a review ran, not its quality. |
+
+### OSPS-BASELINE-L1: OpenSSF OSPS Baseline, Level 1
+
+| Claim | What could happen | Plugin | Skills-only | Plugin + sandbox | Minimum | Controls | Tests passed | What remains |
+|---|---|---|---|---|---|---|---|---|
+| OSPS-BASELINE-L1.a | The role is not told to apply the baseline | instruction-only | instruction-only | not tested | instruction-only | `checklist-skill` | – | Depends on the model. |
+| OSPS-BASELINE-L1.b | A dependency is added with a recognised command, without the developer's approval | enforced | not-covered | not tested | enforced | `policy-hook-actions`, `host-permission-prompt` | hook-actions: 16 of 16 | Matched patterns only. The unrecognised form is claim ASI05.b. |
+
+### Tests behind the labels
+
+These are tests of Agent Factory, run against its templates and a reference pack. They are not run in your project.
+
+| Test set | What it shows | Passed | Not passing |
+|---|---|---|---|
+| audit-log | Tool calls during a run are logged, and a changed log blocks acceptance. | 2 of 2 | – |
+| commit-secret-scan | The run script refuses to commit a message or a staged line that holds a secret, and commits the look-alikes. | 11 of 11 | – |
+| content-filter | The run script refuses a handoff that holds a secret. | 10 of 10 | – |
+| edit-paths | The hook refuses a file tool outside the role's write paths. | 9 of 9 | – |
+| gate-hash | An approval stops counting when the approved file changes. | 2 of 2 | – |
+| handoff-schema | The run script refuses a malformed or oversized handoff. | 3 of 3 | – |
+| hook-actions | The hook refuses or asks about a recognised command, and lets ordinary work through. Unproved while a regression case of the hook is open. | 16 of 16 | – |
+| hook-secrets | The hook refuses a secret file to the file tools and to a recognised shell command. Unproved while a regression case of the hook is open. | 13 of 13 | – |
+| output-caps | Long script output is cut, and a long reply is flagged. | 2 of 2 | – |
+| path-check | The run script finds a change outside the role's write paths when the stage ends. | 3 of 3 | – |
+| receipts | A run is accepted only with every receipt, a passing verdict and a whole log. | 5 of 5 | – |
+| reproducible | The same spec gives the same bytes, and a changed file is found. | 5 of 5 | – |
+| review | A run is not accepted without the receipt of the reviewing stage. | 0 of 1 | not written yet (a test that names the reviewing stage's receipt and fails acceptance without it) |
+| run-folder-block | The hook refuses a file tool in the run's records. | 8 of 8 | – |
+| run-limits | Retries and fix cycles are counted and limited. | 1 of 1 | – |
+| text-rules | Generated text holds no claim word, secret or personal path. | 5 of 5 | – |
+| tool-list | Each role file lists its tools and none lists the Agent tool. | 5 of 5 | – |
 
 ## Manage
 
@@ -82,7 +298,7 @@ Treatment is the strongest kind of control the pack has for that item in a plugi
 - Choose the model and host. Check the output before you rely on it.
 - Decide which laws and policies apply to your use. This pack does not decide that for you.
 - Read the pack's hooks and scripts before installing it.
-- Turn on the host sandbox. Command matching can be bypassed; the sandbox is the only full control.
+- Turn on the host sandbox. Command matching can be bypassed. The sandbox limits where a shell command can write; it does not protect files inside the project.
 - Choose and vet the model and host you run the pack on.
 
 ### Related reading (cited, not claimed)
@@ -94,6 +310,8 @@ Treatment is the strongest kind of control the pack has for that item in a plugi
 
 This table is a mapping for the reader. It is not a claim of compliance or certification.
 
+It says where each behaviour lives, not how strong it is. The strength of each control is the label of its claim in the tables under "Measure" above, and those labels follow recorded tests. A hook that reads the text of a command stops what it recognises and nothing else.
+
 "By hook" means the behaviour is in `hooks/policy.json` or `hooks/policy.mjs`. "By script" means it is in `run.mjs`. "Instruction only" means it exists only as text in the agent files or in SKILL.md, and nothing checks it. A hook applies only to calls made by a role of this pack, or by the orchestrator while a run is active, and only when the host runs the hook.
 
 ### Three layers against the orchestrator changing files itself
@@ -104,7 +322,7 @@ This table is a mapping for the reader. It is not a claim of compliance or certi
 
 Layers 1 and 2 match text and can be bypassed. Layer 3 does not depend on how the change was made. It detects; it does not prevent.
 
-| Item | What the pack does | Enforced by hook, by script, or instruction only | What stays open |
+| Item | What the pack does | Where it lives: hook, script, or instruction only | What stays open |
 |---|---|---|---|
 | ASI01 Agent Goal Hijack | Roles and the orchestrator are told to treat file and tool content as data and to report planted instructions with `FLAG:`. The hook gates push and other remote actions. The run script reads each verdict from the role's own handoff file, so a message in a file cannot set it. An approval given before the thing approved was shown does not count. A document from an earlier run, and any team block in `CLAUDE.local.md`, are pointers to check against the code, not facts. Text in an outside skill that asks for more than coding style is flagged and not followed. | Hook: action categories per role. Script: verdict and stage order. Instruction only: treat content as data, flag planted instructions, the three rules on approvals, earlier documents and outside skills. | Whether the model follows an injected instruction cannot be checked. An injected role can still act inside what the hook allows it. Reviewer detection (E.D.I.T.H., KAREN) has not been measured. |
 | ASI02 Tool Misuse and Exploitation | The hook classifies each shell command and each file edit into a category (read, local write, network, package install, database, deploy, publish, git, secret access, privilege change) and allows, asks about or refuses it for each role. A role can edit only inside its own write paths. After each stage the run script lists changed files and fails the stage if one is outside the role's paths. Roles are limited to the tools in their agent file. | Hook: categories, write paths, secret paths, protected paths. Script: changed-file check. | Command matching can be bypassed. A role can run code through the test commands it is allowed to run. Without the host sandbox a bypassed command runs with your rights. The script check happens after the change was made. |

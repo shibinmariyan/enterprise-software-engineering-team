@@ -44,7 +44,7 @@ function substitution(command, i) {
 }
 
 /** Splits one segment into words the way a shell would: quotes group and are removed. Returns null on an unclosed quote. */
-function words(seg) {
+export function words(seg) {
   const out = [];
   let cur = '', quote = null, has = false;
   for (let i = 0; i < seg.length; i++) {
@@ -58,6 +58,82 @@ function words(seg) {
   if (quote) return null;
   if (cur || has) out.push(cur);
   return out;
+}
+
+/** True when the command holds a command substitution, `$(...)` or backticks, outside single quotes. */
+export function hasSubstitution(command) {
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote === "'") { if (c === "'") quote = null; continue; }
+    if (c === '\\') { i++; continue; }
+    if (quote === '"') { if (c === '"') quote = null; else if (c === '`' || (c === '$' && command[i + 1] === '(')) return true; continue; }
+    if (c === "'" || c === '"') { quote = c; continue; }
+    if (c === '`' || (c === '$' && command[i + 1] === '(') || ((c === '<' || c === '>') && command[i + 1] === '(')) return true;
+  }
+  return false;
+}
+
+/**
+ * The words of a command that could name a file: every word of every segment, with redirect signs taken off and
+ * `name=value` split, so that `>out`, `--file=x` and `VAR=x` all give `x`. It reads text only and expands nothing.
+ */
+export function pathWords(command) {
+  const out = [];
+  for (const seg of segments(String(command))) {
+    for (const w of words(seg) ?? seg.split(/[\s"']+/)) for (const part of w.split(/[<>]+&?|=/)) if (part && part !== '$SUBST') out.push(part);
+  }
+  return out;
+}
+
+/** One path component as a shell would match it, without case: `*`, `?`, `[...]` and `{a,b}`. A leading wildcard does not match a leading dot. */
+export function couldBe(component, name) {
+  const want = name.toLowerCase(), got = component.toLowerCase();
+  if (got === want) return true;
+  if (!/[*?[{]/.test(got)) return false;
+  if (want.startsWith('.') && /^[*?[]/.test(got)) return false;
+  let re = '', brace = 0;
+  for (let i = 0; i < got.length; i++) {
+    const ch = got[i];
+    if (ch === '*') re += '.*';
+    else if (ch === '?') re += '.';
+    else if (ch === '[') { const end = got.indexOf(']', i + 2); if (end < 0) { re += '\\['; continue; } re += `[${got.slice(i + 1, end).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`; i = end; }
+    else if (ch === '{') { brace++; re += '(?:'; }
+    else if (ch === '}' && brace) { brace--; re += ')'; }
+    else if (ch === ',' && brace) re += '|';
+    else re += ch.replace(/[.+^$()|\\\]{}]/g, '\\$&');
+  }
+  // A pattern that cannot be read counts as a match: the check fails closed.
+  try { return new RegExp(`^${re}${')'.repeat(brace)}$`).test(want); } catch { return true; }
+}
+
+/**
+ * The files a command plainly writes: the target of a redirect, and the file arguments of the usual writers
+ * (`sed -i`, `cp`, `mv`, `rm`, `tee`, `touch`, `mkdir`, `truncate`, `ln`, `install`, `dd of=`). Text only, nothing expanded.
+ * A script or an interpreter is not looked into: what it writes is found when the stage ends.
+ */
+export function writeTargets(command) {
+  const out = [];
+  for (const seg of segments(String(command))) {
+    const bare = seg.replace(/"[^"]*"|'[^']*'/g, (q) => q.replace(/[<>]/g, ' '));
+    for (const m of bare.matchAll(/(?:^|[^0-9&<>])(?:[0-9]|&)?>{1,2}(?!&)\s*("[^"]*"|'[^']*'|[^\s;|&<>]+)/g)) out.push(m[1].replace(/^["']|["']$/g, ''));
+    const w = (words(normalise(seg).text) || []).flatMap((x) => (/[<>]/.test(x) ? [] : [x]));
+    const cmd = w[0], args = w.slice(1), plain = args.filter((a) => !a.startsWith('-'));
+    if (!cmd) continue;
+    if (cmd === 'sed' && args.some((a) => /^(-[a-zA-Z]*i|--in-place)/.test(a))) {
+      // With -e or -f the script is that option's value; without, it is the first plain word. The rest are the files.
+      const named = args.some((a) => /^(-e|-f|--expression|--file)$/.test(a) || /^--(expression|file)=/.test(a));
+      out.push(...(named ? args.filter((a, i) => !a.startsWith('-') && !/^(-e|-f|--expression|--file)$/.test(args[i - 1] || '')) : plain.slice(1)));
+    }
+    else if (cmd === 'tee' || cmd === 'touch' || cmd === 'rm' || cmd === 'rmdir' || cmd === 'mkdir' || cmd === 'truncate' || cmd === 'unlink' || cmd === 'shred') out.push(...plain);
+    else if (cmd === 'cp' || cmd === 'mv' || cmd === 'ln' || cmd === 'install' || cmd === 'rsync') {
+      const t = args.findIndex((a) => a === '-t' || a === '--target-directory');
+      if (t >= 0 && args[t + 1]) out.push(args[t + 1]);
+      else if (plain.length > 1) out.push(plain.at(-1));
+      if (cmd === 'mv') out.push(...plain.slice(0, -1));
+    } else if (cmd === 'dd') out.push(...args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)));
+  }
+  return out.filter((t) => t && t !== '/dev/null' && !/^&?[0-9]$/.test(t));
 }
 
 const WRAPPERS = new Set(['command', 'exec', 'time', 'nohup', 'nice', 'ionice', 'env', 'timeout', 'stdbuf', 'setsid', 'builtin']);
