@@ -110,7 +110,7 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 
 | Component | Count | Purpose |
 |---|---:|---|
-| Orchestrator | 1 | JARVIS runs the stages, records approvals and has the run script make the commit |
+| Orchestrator | 1 | JARVIS runs the stages and has the run script make the commit. You record each approval yourself, in a terminal |
 | Role subagents | 8 | One specialist per kind of work, each with its own tools and its own limits on what it may write |
 | Skills | 13 | The orchestrator's procedure, plus standards and methods a role loads when it needs them |
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
@@ -134,15 +134,15 @@ The pack has standards skills for those stacks only. On another stack the roles 
 
 | Name | Role | May change |
 |---|---|---|
-| JARVIS | Orchestrator: runs the stages, records approvals, has the run script commit | the run's `plan.md` and `decisions.md`. The commit is made by the run script after QA passes. During a run the hook refuses its other file edits and limits its shell to a short list |
+| JARVIS | Orchestrator: runs the stages and has the run script commit. It never records an approval | the run's `plan.md`, `decisions.md`, commit message and notes. The commit is made by the run script after QA passes. During a run the hook refuses its other file edits and limits its shell to a short list |
 | GRIOT | Business analyst: requirements and acceptance criteria | `docs/brd/`, `docs/prd/` |
 | VISION | Technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/architecture/`, `docs/tdd/`, `docs/lld/`, `docs/adr/`, `docs/changes/<ticket-id>/plan.md` |
 | JOCASTA | Database architect: assessment, schema and migration design, database review | `docs/database/` |
-| H.E.R.B.I.E. | Backend engineer | backend, migration and test folders |
-| FRIDAY | Frontend engineer | frontend folders |
-| D.U.M.-E | DevOps and cloud architect; writes infrastructure and pipeline files and applies nothing | infrastructure and pipeline folders |
+| H.E.R.B.I.E. | Backend engineer | backend code, migrations and tests, in any folder: the files the approved list gives it, and no reserved path |
+| FRIDAY | Frontend engineer | frontend code, in any folder: the files the approved list gives it, and no reserved path |
+| D.U.M.-E | DevOps and cloud architect; writes infrastructure and pipeline files and applies nothing | pipeline, container and deployment files, which are reserved to this role, and the files the approved list gives it |
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/<ticket-id>/results.md` |
+| KAREN | QA engineer; told not to change application code | her own end-to-end and API tests, `docs/test/`, `docs/changes/<ticket-id>/results.md`. The hook refuses her a file the approved list gives to another role |
 
 - **Roles that write code never review it.** E.D.I.T.H. checks each change against the ten OWASP Top 10:2025 categories, reports a finding with severity, file and line, and blocks a pass on any critical, high or medium finding.
 - **Each role runs on a model level, not a named model.** Design and review roles run on JARVIS's own tier, never above Opus. Build roles run one tier lower, never below Sonnet. During a run the hook refuses a role started on any other tier.
@@ -153,9 +153,10 @@ You talk only to JARVIS. Each role is a separate subagent with its own tools and
 
 ```mermaid
 flowchart TD
-    U([You]) -->|request and approvals| J[JARVIS orchestrator]
+    U([You]) -->|request| J[JARVIS orchestrator]
+    U -.->|approve, skip: in your own terminal| S
     J -->|starts one role per stage, with a model tier| R[Role subagent]
-    J -->|begin, end, skip, approve, accept| S[Run script]
+    J -->|begin, end, commit, accept| S[Run script]
     R -->|code and documents, each within its own limits| P[(Project files)]
     R -->|handoff| I[(Inbox file)]
     I --> S
@@ -259,8 +260,9 @@ The team keeps a record of each task as a ticket, so that a later session can se
 | `ticket show <id>` | The ticket and its last 10 events |
 | `ticket close <id>` | Closes a ticket that is `DONE`, `ABORTED` or `NEW`. The status log and the runs are kept |
 | `files` | Prints the approved file list of the run, and what is planned and not changed yet |
-| `files allow <file> [<file> ...]` | Adds one file to the list for this run. Yours alone, in a terminal |
-| `approve <gate> --by <name>`, `skip <stage> --by <name>` | Record your approval of a gate, or your agreement to leave a stage out. Yours alone, in a terminal; JARVIS prints the full command |
+| `files allow <file> [<file> ...]` | Adds the named files, each written out in full, to the list for this run. Yours alone, in a terminal |
+| `accept --allow <file>` | Accepts a run in which you changed that file yourself, outside every stage. Yours alone, in a terminal |
+| `approve <gate> --by <name>`, `skip <stage> [<stage> ...] --by <name> [--why <reason>]` | Record your approval of a gate, or your agreement to leave a stage out. Yours alone, in a terminal; JARVIS prints the full command |
 | `allow-unsandboxed --by <name>` | Lets this one run begin without the host's sandbox. Yours alone, in a terminal |
 | `clear-tamper` | After you have read what changed: takes the files as they are now as the record, so a stopped run can go on. Yours alone, in a terminal |
 | `prune [--confirm]` | Lists the records kept outside the project for runs that are over, and removes them with `--confirm`. Yours alone, in a terminal |
@@ -306,7 +308,7 @@ These are the first three steps in [the design note](docs/design/records-folder.
 
 - **Separate subagents.** Each role has its own tool list. No role has the Agent tool, so none can start another subagent.
 - **A policy hook on every tool call.** It works without the model's cooperation. It refuses a file edit the role may not make (see [Who may write what](#who-may-write-what)), secret files, `.claude/` folders and changes to `CLAUDE.md`. It asks you before a shell command in a gated category (network, package install, database, deploy, remote git). Where nobody can answer, it refuses.
-- **The author never reviews its own work.** E.D.I.T.H. and KAREN cannot change the code they judge. The commit is refused until QA has passed, and on `main` or `master`.
+- **The author never reviews its own work.** E.D.I.T.H. cannot change the code she judges: she writes only `docs/security/`. KAREN is told not to change application code, and the hook refuses her a file the approved list gives to another role. The commit is refused until QA has passed, and on `main` or `master`.
 - **Prompt injection is limited, not prevented.** Roles are told to treat files and tool output as data, which is an instruction. The hook and your host's permission prompt limit what an injected instruction can do.
 - **The hook matches command text.** A command written to hide what it does can bypass it. Turn on the host's sandbox: it limits where a shell command can write. It does not protect files inside your project.
 
@@ -351,7 +353,7 @@ The pack cannot turn the host's sandbox on, and it cannot check everything for y
 - **Secret files are closed.** No role may read or change `.env` files, keys, certificates, credential files and similar. You can add your own folders in a policy file. The rule matches file names, so a folder-wide search can still read one.
 - **Secrets in what the team writes are scanned for,** by pattern, in handoffs, notes, commit messages and staged changes.
 - **Production data and customer records:** roles are told never to store them. That is an instruction, and nothing checks it.
-- **What is stored:** documents under `docs/`, and the run and ticket records under `.agent-team/`, which is kept out of git. Nothing is ever deleted for you.
+- **What is stored:** documents under `docs/`, and the run and ticket records under `.agent-team/`, which is kept out of git. Outside the project, in `~/.agent-team/state` (or the folder named by `AGENT_TEAM_STATE`): your approvals and the record used to detect a change to the run's files. Nothing is deleted for you; `prune --confirm`, which you run, removes the outside records of runs that are over.
 - **Your part:** do not paste a secret or real customer data into a request, and keep production credentials off the machine.
 
 ## What it never does
@@ -400,7 +402,7 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
    node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
    ```
 
-   The two tightenings are in effect at once. The new write path is listed as a request, not in effect.
+   The three tightenings are in effect at once: the folder, the package installs, and the removal of the backend engineer's write paths. The two new write paths are listed as a request, not in effect.
 
 3. Approve the request, in a real terminal. Type `yes` when asked:
 
@@ -432,7 +434,8 @@ These are the results for this version, 0.4.0-pre.2.
 The ones most likely to affect you:
 
 - **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
-- **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
+- **A role that writes code is not held to folders.** It may write any project file that is not reserved, secret or protected, and, once a plan with a file list is approved, only what the list gives it. On the light path there is no list. A policy file can keep a path for a role.
+- **A change to the run's records or to git's hook files is detected, not prevented.** The run stops until you run `clear-tamper`.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.
 - **An approval is a command you run in your own terminal.** The hook refuses it to the team, and the run script refuses it inside an agent session. This rests on a variable the host sets in the shells it starts, so it is a guardrail and not proof of who typed the command.

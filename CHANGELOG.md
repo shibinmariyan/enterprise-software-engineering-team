@@ -23,7 +23,7 @@
 - Changed: `start` in a folder that is not the top of a repository says why. In a folder that holds repositories it lists them; in a folder below the top of one it names the top.
 - Fixed: with no fixed folders, a role's shell write to a protected path (`.git/`, `.claude/`, `CLAUDE.md`) was no longer refused by its write paths. The hook now refuses it by name.
 - Not changed, and listed in `LIMITATIONS.md`: a run works in one repository, so work that spans two needs a run in each.
-- One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
+- One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed for this.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - Every role may read the tracker and a ticket's status log, and JARVIS gives each role the ticket id. Only the run script writes them.
 - New: a ticket may name features. A feature name is taken only when it is already in use; a new one is asked for with `--new-feature`. `board --feature <name>` lists the tickets that named it.
@@ -45,6 +45,7 @@
 - Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
 - Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
 - 44 new tests in `tests/regression/tickets.test.mjs`.
+- Documents checked against the code, file by file, and brought up to date: README, SECURITY, LIMITATIONS, GOVERNANCE, PACK-README, CONTRIBUTING and the design note no longer say that JARVIS records approvals, that write paths are fixed folders, that nothing is kept outside the project, or that KAREN is held to her own folders by the hook. `SKILL.md`: three lines told JARVIS to record a skip, to take words in the chat as an approval, and to put a flag's text on the command line; they now match the rest of the file.
 - The two claims still below their minimum, ASI05.b and ASI05.c, are accepted by the owner for version 0.4.0, with the host's sandbox as their stated control. `GOVERNANCE.md`, `PACK-README.md` and `LIMITATIONS.md` say so. Before, any claim below its minimum kept the pack a pre-release; that still holds for every other claim.
 - `SECURITY.md`: version 0.4.0 will be the long-term support line, with security fixes for one year from the day it is released. It is not released yet.
 - **Security fixes.** Every earlier version is affected; update to this one. A security advisory gives the detail.
@@ -73,7 +74,7 @@
 - `.github/secret_scanning.yml` leaves one file out of secret scanning: `tests/regression/fixtures/secret-samples.mjs`, which holds made-up samples for the pack's own secret scan.
 - Policy layers (see 0.4.0-pre.1) is kept: `hooks/policy.mjs` and `scripts/run.mjs` are the hand-changed files of 0.4.0-pre.1, laid over the generated pack again.
 - This work was numbered 0.4.0-pre.2 before release. Nothing was published under that number.
-- 5 of the 58 claims are below their minimum. This is still a pre-release.
+- When this section was first written, 5 of the 58 claims were below their minimum. The count is now 2; see the security fixes above.
 
 ## 0.4.0-pre.1
 
