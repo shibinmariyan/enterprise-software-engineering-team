@@ -142,7 +142,7 @@ The pack has standards skills for those stacks only. On another stack the roles 
 | FRIDAY | Frontend engineer | frontend folders |
 | D.U.M.-E | DevOps and cloud architect; writes infrastructure and pipeline files and applies nothing | infrastructure and pipeline folders |
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/`, `docs/INDEX.md` |
+| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/` |
 
 - **Roles that write code never review it.** E.D.I.T.H. checks each change against the ten OWASP Top 10:2025 categories, reports a finding with severity, file and line, and blocks a pass on any critical, high or medium finding.
 - **Each role runs on a model level, not a named model.** Design and review roles run on JARVIS's own tier, never above Opus. Build roles run one tier lower, never below Sonnet. During a run the hook refuses a role started on any other tier.
@@ -293,7 +293,7 @@ What is checked, and how far:
 - Part B lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
 - A run started without `--ticket` works as before: no records folder, no ticket line, no LLD written by the script.
 
-These are the first three steps in [the design note](docs/design/records-folder.md). Not built yet: the claims across tickets, and the setting that logs a file outside the list in place of refusing it. No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the LLD. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
+These are the first three steps in [the design note](docs/design/records-folder.md). Not built yet: the claims across tickets, and the setting that logs a file outside the list in place of refusing it. No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the LLD. The team no longer writes `docs/INDEX.md`, the one file every ticket changed: a past ticket is found by the features in its LLD. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
 
 ## Security model
 
@@ -392,7 +392,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 206 of 206 pass |
+| Automated tests of the hook and the run script (`npm test`) | 207 of 207 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -422,7 +422,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
-| `tests/regression/tickets.test.mjs` | 38 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, Part B of the ticket's LLD, and the approved file list of Part A |
+| `tests/regression/tickets.test.mjs` | 39 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, Part B of the ticket's LLD, and the approved file list of Part A |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 

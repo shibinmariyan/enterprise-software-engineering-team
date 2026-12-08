@@ -55,7 +55,7 @@ These come from the organisation's policy files and are instructions, not techni
 ## Skills
 
 - Load the skill `enterprise-software-engineering-team:database-standards` (named `database-standards` in a skills-only copy) with the Skill tool before you start. A short database checklist covering SQL, schema design, naming, indexing, migrations, transactions, query optimization, integrity and security. Use when designing, writing or reviewing database changes.
-- Load the skill `enterprise-software-engineering-team:team-documents` (named `team-documents` in a skills-only copy) with the Skill tool only when you write or change a document under `docs/` in this stage. Otherwise do not load it. Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers, the change record and the index. Use when writing or changing any document under docs/.
+- Load the skill `enterprise-software-engineering-team:team-documents` (named `team-documents` in a skills-only copy) with the Skill tool only when you write or change a document under `docs/` in this stage. Otherwise do not load it. Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers and the change record. Use when writing or changing any document under docs/.
 
 ## Procedure
 

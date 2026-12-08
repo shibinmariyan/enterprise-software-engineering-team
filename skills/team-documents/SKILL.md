@@ -1,15 +1,15 @@
 ---
 name: team-documents
-description: "Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers, the change record and the index. Use when writing or changing any document under docs/."
+description: "Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers and the change record. Use when writing or changing any document under docs/."
 license: MIT
 ---
 # team-documents
 
-Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers, the change record and the index. Use when writing or changing any document under docs/.
+Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers and the change record. Use when writing or changing any document under docs/.
 
 ## When to use
 
-- Writing or changing a document under `docs/`: a requirements, design, database, security, test or deployment document, the change record or the index.
+- Writing or changing a document under `docs/`: a requirements, design, database, security, test or deployment document, or the change record.
 
 ## Procedure
 
@@ -19,7 +19,7 @@ Format rules for the documents this team writes under docs/: file names, the abs
 4. Mark each statement of fact `[Verified: <file:line or id>]`, `[Partial: <file:line>, what is unconfirmed]`, `[Inferred: <from what>]`, `[Assumption: <reason>]`, `[Unknown]` or `[Contradiction: <source> against <source>]`. An assumption, an unknown or a contradiction is also an open question.
 5. Change record, about half a page, in this order: abstract; ticket id, kind, size, branch, date; requirement ids added, changed or removed; files changed by role, from the handoffs and checked against `git status`; database: migrations added and whether any was run; decisions and deviations with their paths.
 6. Change record, continued: tests (commands, result summaries, criteria covered by automation, by manual steps, by neither); review results (security verdict and open low findings, QA verdict); not done, not run, not verified; follow-up requests.
-7. Index `docs/INDEX.md`: one table, one row for each finished ticket, in ticket-id order. Columns: Ticket, Date, Kind, Feature or area, Summary, Branch, BRD, PRD, TDD, LLD, Database, Test, Change record. A document cell is a link, or `–` when it was not written. Change no other row.
+7. No index file. Add no row to `docs/INDEX.md` and make no such file: a file that every ticket changes conflicts when two branches merge. A project that already has one keeps it as an archive. A ticket is found by the features in the header of its LLD.
 8. The team's board and each ticket's status are kept by the run script under `.agent-team/records/`. You may read them; you write neither. Keep no status of work in progress in a document under `docs/`, and no record for each source file: Part B of the ticket's LLD, `docs/changes/` and `git log` answer which ticket touched a file.
 9. An LLD begins with three lines: `ticket: <ticket-id>`, `title: <title>` and `features: [<name>, <name>]`, with the feature names the orchestrator gave you (`features: []` when there are none). Then `## Part A: the plan`: first the files that need to change, one line for each in exactly this form, ``- new: `path/from/the/project/root` (role)``, with `new`, `modify`, `delete` or `read-only` as the first word; a path may be a pattern such as `backend/tests/**` where the exact files cannot be known yet. The user approves this list with the plan, and after that a role is refused any file that is not on it, so list every file a developer will need, tests included, and no file under `docs/`; then the proposed activities in order, each with the files it touches and how it will be checked. Write no Part B: the run script writes it at the commit, from what each stage changed.
 

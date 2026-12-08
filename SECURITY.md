@@ -178,7 +178,7 @@ The run script reads this project's own session records under `~/.claude/project
 
 - It reads only. It does not write, change or delete anything in that folder. The function is `recordsDir()` in `run.mjs`, used by `lastReply()` and by the `usage` command through `usageRows()` and `readRecord()`.
 - It reads no other project's records. The folder name is built from this project's path.
-- It writes only inside your project's run folder (for example `usage.json`, the receipts and the run record).
-- It sends nothing anywhere. `run.mjs` imports only `crypto`, `fs`, `os`, `path` and `url`. It makes no network call and starts no process.
+- From those records it writes only inside your project's run folder (for example `usage.json`, the receipts and the run record). Elsewhere the run script writes four things: the ticket records under `.agent-team/records/` when a run has a ticket; Part B of the ticket's LLD under `docs/lld/` at the commit; one line in `.git/info/exclude`, so that `.agent-team/` stays out of git; and the commit itself, on your task branch.
+- It sends nothing anywhere. `run.mjs` imports Node's `child_process`, `crypto`, `fs`, `os`, `path` and `url`, and three files beside it (`secrets.mjs`, `policy-layers.mjs`, `tickets.mjs`). It makes no network call. The one program it starts is `git`, on your project, for the branch name, the staged files and the commit; it never runs `git push`.
 - What it keeps from the records is counts, model names, reply lengths, tool-call counts and the paths of files read. It does not copy message text into the run folder.
 - Two overrides exist: the environment variable `AGENT_TEAM_RECORDS` and the option `usage --records <folder>`. They point the script at a different folder. Check them if you run the script from someone else's setup.

@@ -601,3 +601,12 @@ test('a Part A that lists a path no role may ever write is not approved, and not
     assert.notEqual(f.run('gate', 'plan').code, 0, `${bad}: the gate is not approved`);
   }
 });
+
+test('no role writes an index file any more: the one file every ticket changed is out of the write paths', () => {
+  const f = project();
+  f.start().planned().stage('backend').stage('security-review');
+  f.must('begin', 'qa');
+  assert.equal(f.hook('karen', 'Write', { file_path: f.file('docs/INDEX.md'), content: '| EXP-7 |' }).decision, 'deny');
+  assert.equal(f.bash('karen', 'echo row >> docs/INDEX.md').decision, 'deny');
+  assert.notEqual(f.hook('karen', 'Write', { file_path: f.file('docs/changes/EXP-7-approval-limit.md'), content: 'x' }).decision, 'deny', 'the change record is still hers');
+});

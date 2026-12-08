@@ -183,8 +183,7 @@
         "cypress/**",
         "tests/api/**",
         "docs/test/**",
-        "docs/changes/**",
-        "docs/INDEX.md"
+        "docs/changes/**"
       ]
     },
     "orchestrator": {

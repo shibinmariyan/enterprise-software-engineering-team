@@ -14,6 +14,21 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **Database commands go through you.** If a member tries one, the hook asks you first, and refuses where nobody can answer. The hook matches command names (`psql`, `mysql`, `prisma migrate`, `alembic`, `manage.py migrate` and similar). It cannot see a test run that connects to a database whose address is in the shell's environment, so run the team in a shell that holds no database credentials, or use a sandbox.
 - **Secret files and your Claude files are closed to every member.** Secret files (`.env`, keys, certificates, `secrets.*`, credential files, Terraform variables and state) are refused. `CLAUDE.md` and `CLAUDE.local.md` may be read and never changed. No member reads or writes a `.claude/` folder, in the project or in your home folder. A folder-wide search such as `grep -r` can still read a secret file; only a sandbox stops that.
 
+## Tickets, the board and the file list
+
+- **A ticket here is a local record, not a ticket in your ticketing system.** The pack connects to no ticketing system and writes nothing to one. JARVIS can read a ticket only through a connector you set up yourself, and only before a run starts without asking you.
+- **Text from a ticket is untrusted.** Anyone who can write on your board can put instructions in a ticket. JARVIS is told to treat that text as data and to show you what it read. That is an instruction, not a check.
+- **The records are local and have no backup.** `.agent-team/records/` is left out of git with the run folder. Another machine starts with an empty board. The ticket LLDs under `docs/lld/` are committed, so finished work can still be found by feature.
+- **A ticket id is checked against nothing.** It is a label. Two people who make the same id on two machines get two unrelated records.
+- **The file list is only as complete as Part A.** If VISION leaves out a file a developer needs, the developer's write is refused and you must allow the file from a terminal. Expect this in the first runs on a project.
+- **The file list is strict, with no softer setting yet.** There is no option that only logs a file outside the list.
+- **A hidden write is found late.** The hook reads a file tool call and a plain shell write. A write made by a script the role runs is found only when the stage ends, and the stage then fails. Detected, not prevented.
+- **A ticket with no LLD has no file list.** On the light path each role keeps its folders, as before.
+- **Part B lists what the run script measured.** A file changed by a route the changed-file check does not see is not in it.
+- **The team writes no index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
+- **Two tickets that change the same file are not stopped.** Nothing yet records which open ticket holds which file. Git reports the conflict when the second branch merges.
+- **None of this has been through a live run.** It is shown by the automated tests only.
+
 ## How a run behaves
 
 - **Only the `assess` and `build` groups run at the same time.** The rest of planning, the reviews and QA run one after another, because each depends on the one before. KAREN writes the test plan before development, not during it.
