@@ -6,7 +6,7 @@ JARVIS, the orchestrator of a software engineering team, takes one development r
 - **Input:** A development request in plain language, optionally with a ticket id and the name of a branch to stay on.
 - **Output:** The code change committed on a local task branch, a security review, a QA result, and a short summary of what was done, what was left out and why.
 - **Shape:** team (8 roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`). Requirements, architecture, database design, implementation, security review and QA need separate permissions and separate context: reviewers must not be able to change the code they judge, developers must not touch each other's folders, and the architect and the database architect must each read the existing system without being shaped by the other.
-- **Version:** 0.4.1-pre.1 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
+- **Version:** 0.4.0-pre.2 · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
 
 ## Before you install
 
@@ -107,7 +107,7 @@ No behavioural test results are recorded for this version. Not tested on any hos
 - Only the stages of the `assess` and `build` groups run at the same time. VISION and JOCASTA do not hold a conversation: each round is one stage reading the other's handoff, and a disagreement is one fix cycle.
 - Nothing forces the planning stages to run. JARVIS proposes them and you agree to any left out. Only db-review and db-alignment are brought back by the run script, when a matching file changed.
 - Write paths and the folder names under `docs/` are fixed when the pack is generated. On a project with another layout a role's work fails its path check until the pack is generated again with that project's paths.
-- The change record is written by KAREN at the end of qa and is not security-reviewed. Nothing checks its file list or the index row against the commit. `docs/INDEX.md` is changed by every ticket and can conflict on merge; keep both rows.
+- The change record is written by KAREN at the end of qa and is not security-reviewed. It lists no files: `record.md` in the same ticket folder is the list the run script measured. No role writes an index file.
 - Tickets are kept apart by separate worktrees. The overlap warning between tickets reads local branches only and is an instruction.
 - On a new project no role can run a generator or install packages, so the first run stops for you to install before QA can pass.
 - The pack has standards skills for Node.js, NestJS, Python, frontend, database and infrastructure only. On another stack the roles work from the project's code alone.
@@ -179,7 +179,7 @@ No behavioural test results are recorded for this version. Not tested on any hos
 ## Not in this version
 
 - A search helper ("scout"): the factory has no helper kind yet, so none is generated and no role asks for one.
-- Tracker tickets (Jira, Zoho Sprints, ClickUp): the factory cannot attach a skill to the orchestrator, so the skill was left out.
+- A connector to a ticketing system (Jira, Zoho Sprints, ClickUp): the pack ships none and writes nothing to one. A ticket here is the team's local record. Its id is given by the user, or read by the orchestrator before a run through a connector the user set up. See "Tickets and the board" in `README.md`.
 - A pull request description: its generator has not been supplied. JARVIS says so when asked and invents no template.
 - Checking an approval given in advance: JARVIS is told that an approval counts only after the thing approved was shown (an instruction). No script checks when the words were written. Seven of the pack's eight test cases still approve in their first message; only `health-endpoint` approves in a later one.
 - Seeded-defect tests and paired runs, which are needed before any model level or token saving can be called safe.

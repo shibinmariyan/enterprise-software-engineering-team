@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasSecret } from './secrets.mjs';
 import { effective, viewOfPolicy, packPolicy, report } from './policy-layers.mjs';
+import * as tickets from './tickets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'run-config.json'), 'utf8'));
@@ -57,8 +58,8 @@ function snapshot() {
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
-      if (IGNORED_ENDING.some((x) => e.name.endsWith(x))) continue;
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && r !== '.agent-team/records' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
+      if (IGNORED_ENDING.some((x) => e.name.endsWith(x)) || r === tickets.INDEX) continue; // the index of ticket folders is generated
       if (++count > 50000) fail('The project has more than 50,000 files; the changed-file check cannot cover it.');
       const full = path.join(dir, e.name), st = fs.lstatSync(full);
       if (e.isSymbolicLink()) { out[r] = `link:${fs.readlinkSync(full)}`; continue; }
@@ -349,6 +350,29 @@ function note(run, name, what) {
 }
 const git = (...a) => { const r = spawnSync('git', a, { cwd: project, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); return { ok: r.status === 0, out: `${r.stdout || ''}`, err: `${r.stderr || ''}`.trim() }; };
 
+// The ticket a run works on, if it was started with one. Its status follows the run: the script records each change, so
+// nobody types a status. A record that cannot be written is reported and does not stop the run: the run's own record is the proof.
+function track(run, to, extra = {}) {
+  if (!run.state.ticket) return;
+  const stages = run.state.stages || {};
+  const running = [...new Set(cfg.stages.filter((s) => stages[s.id]?.status === 'running').map((s) => s.role))];
+  try { tickets.record(project, run.state.ticket, { to, by: 'run script', run: run.id, with: running.join(', ') || 'orchestrator', ...extra }); }
+  catch (e) { console.log(`Note: the status of ticket ${run.state.ticket} could not be recorded (${e.message}). The run goes on; tell the user.`); }
+}
+
+// The file list the user approved with the ticket's plan. A file that is on it, or that the user allowed since, or that
+// needs no entry (a document), gives null. Otherwise the reason, in words for the role.
+function offList(run, f) {
+  const list = run.state.approvedFiles;
+  if (!list || tickets.outsideList(f)) return null;
+  if ((list.allowed || []).includes(f)) return null;
+  const hit = list.files.filter((x) => glob(x.glob).test(f));
+  if (!hit.length) return `is not in the plan ${list.from}, the file list the user approved`;
+  if (hit.every((x) => x.mark === 'read-only')) return `is marked read-only in the plan ${list.from}`;
+  return null;
+}
+const listedWord = (run, f) => (!run.state.approvedFiles ? 'no list' : f.startsWith('docs/') ? 'a document' : (run.state.approvedFiles.allowed || []).includes(f) ? 'allowed by the user' : offList(run, f) ? 'no' : 'yes');
+
 function stateLine(run) {
   const by = (f) => cfg.stages.filter(f).map((s) => s.id).join(', ') || 'none';
   const gates = Object.keys(cfg.gates).map((g) => `${g} ${gateProblems(run, g).length ? 'not approved' : 'approved'}`).join(', ');
@@ -376,6 +400,13 @@ function beginStage(stageId) {
     if (d.verdict && ds.verdict !== 'pass') fail(`Stage ${stage.id} waits for stage ${dep} to pass. Its verdict is "${ds.verdict}". Show the user the findings, begin again the stage of the role that did the work, then begin ${dep} again.`);
     const g = d.gateAfter;
     if (g) { const p = gateProblems(run, g); if (p.length) fail(`Stage ${stage.id} waits for an approval:\n- ${p.join('\n- ')}`); }
+  }
+  // The plan is what the user approved. If it reads differently now, no stage begins on the old list.
+  // Only for a stage after the gate: a stage before it may be the design itself, done again, and the gate is then approved again.
+  const gateAt = cfg.stages.findIndex((s) => s.gateAfter), comesAfterGate = gateAt >= 0 && cfg.stages.findIndex((s) => s.id === stage.id) > gateAt;
+  if (run.state.approvedFiles && run.state.ticket && comesAfterGate) {
+    const a = tickets.planFiles(project, run.state.ticket, sha), was = run.state.approvedFiles;
+    if (!a || a.sha !== was.sha) fail(`Stage ${stage.id} was not started: the plan ${was.from} ${a ? 'was changed' : 'is gone'} after ${was.by} approved it. Show the user \`git diff -- ${was.from}\`. The file list is approved again with the gate: approve ${Object.keys(cfg.gates)[0]} --by <name>.`);
   }
   const st = run.state.stages[stage.id] || { status: 'new', retries: 0, fixCycles: 0 };
   if (st.status === 'running') fail(`Stage ${stage.id} is already running. End it first.`);
@@ -420,6 +451,7 @@ function beginStage(stageId) {
   for (const s of running) run.state.stages[s.id].ranWith = [...new Set([...(run.state.stages[s.id].ranWith || []), stage.id])];
   run.state.stages[stage.id] = st;
   save(run);
+  track(run, tickets.statusOfStage(stage.id), { stage: stage.id, why: `stage ${stage.id} began (${kind})` });
   const base = path.relative(project, run.dir).split(path.sep).join('/');
   console.log(`Stage ${stage.id} started for role ${stage.role}.`);
   console.log(`Instructions for stage ${stage.id} (part of the team's skill; follow them):\n${instructions}`);
@@ -450,6 +482,8 @@ function endStage(stageId) {
   const problems = outside.map((f) => `changed outside the role's write paths${mates.length ? ` and those of ${mates.map((m) => m.id).join(', ')}, which ran at the same time` : ''}: ${f}. If a tool writes ${folder(f)} (a cache, a report, build output), the fix is the pack's ignored-paths list, which only the user changes; no role and not the orchestrator adds to it`);
   const banned = cfg.forbiddenPaths.map(glob);
   problems.push(...changed.filter((f) => banned.some((re) => re.test(f))).map((f) => `changed a path that policy forbids: ${f}`));
+  // After the user approved the plan, a changed file must be on its list. The hook refuses such a write when it can read it; this finds the rest.
+  problems.push(...changed.filter((f) => !outside.includes(f)).flatMap((f) => { const why = offList(run, f); return why ? [`changed a file that ${why}: ${f}. Put the file back, or stop and tell the user: only the user adds a file, in a terminal, with \`files allow ${f}\``] : []; }));
   if (stage.writes) problems.push(...(cfg.roleHandoffs && !run.state.solo ? captureInbox(run, stage) : handoffProblems(run, stage.writes)));
   // D68: a handoff that has a `changed` field must list exactly the files the script measured for this stage. Nothing is taken on the role's word.
   if (stage.writes && (own(cfg.handoffs, stage.writes) || []).some((f) => f.name === 'changed' && f.type === 'string-list')) {
@@ -470,10 +504,15 @@ function endStage(stageId) {
   if (flags.length) problems.push(`the role raised ${flags.length} flag(s) for review: ${flags.join(', ')}`);
   if (problems.length) {
     st.status = 'failed'; save(run);
+    track(run, undefined, { stage: stage.id, why: `stage ${stage.id} failed its checks` });
     fail(`Stage ${stage.id} failed its checks:\n- ${problems.join('\n- ')}`);
   }
   st.status = 'done'; if (stage.verdict) st.verdict = verdict; run.state.logCount = Math.max(run.state.logCount || 0, logLines(run).length); save(run);
   writeJson(path.join(run.dir, 'receipts', `${stage.id}.json`), { stage: stage.id, role: stage.role, changed, changedBefore: st.changedBefore || [], handoff: stage.writes ? artifactSha(run, `handoffs/${stage.writes}.json`) : null, retries: st.retries, fixCycles: st.fixCycles, ...(said ? { reply: said } : {}), ...(stage.verdict ? { verdict } : {}), ...(mates.length ? { ranWith: st.ranWith } : {}) });
+  // The ticket goes back when a verdict is "fail", waits for the user at a gate that is not approved yet, and otherwise keeps its status.
+  const waits = stage.gateAfter && gateProblems(run, stage.gateAfter).length > 0;
+  track(run, verdict === 'fail' ? (stage.id === 'qa' ? 'QA_FAILED' : 'REVIEW_CHANGES') : waits ? `${stage.gateAfter.toUpperCase()}_REVIEW` : undefined,
+    { stage: stage.id, why: `stage ${stage.id} ended${stage.verdict ? `, verdict ${verdict}` : ''}`, ...(waits && verdict !== 'fail' ? { with: 'user' } : {}) });
   console.log(`Stage ${stage.id} passed its checks. ${changed.length} file(s) changed.`);
   if (said) console.log(said.unchecked ? `Reply length not checked: ${said.unchecked}.` : `Reply: ${said.chars} of ${cfg.replyLimit} characters${said.over ? ', over the limit. Recorded, not refused' : ''}.`);
   if (stage.verdict) console.log(verdict === 'pass' ? 'Verdict: pass.' : 'Verdict: fail. The stages after this one wait, and the run cannot be accepted, until it passes. Show the user the findings, begin again the stage of the role that did the work, then begin this stage again.');
@@ -484,8 +523,14 @@ function endStage(stageId) {
 const commands = {
   start(...rest) {
     const solo = rest.includes('--solo'), at = rest.indexOf('--models'), tier = at >= 0 ? rest[at + 1] : undefined;
+    const tk = rest.indexOf('--ticket'), ticket = tk >= 0 ? rest[tk + 1] : undefined;
     if (solo && !cfg.solo) fail('This pack has no solo mode. It runs only as an installed plugin.', 64);
-    if (rest.length !== (solo ? 1 : 0) + (at >= 0 ? 2 : 0) || (at >= 0 && (!cfg.models || !['fable', 'opus', 'sonnet', 'haiku'].includes(tier)))) fail(`Usage: start${cfg.solo ? ' [--solo]' : ''}${cfg.models ? ' [--models <tier>]' : ''}`, 64);
+    if (rest.length !== (solo ? 1 : 0) + (at >= 0 ? 2 : 0) + (tk >= 0 ? 2 : 0) || (at >= 0 && (!cfg.models || !['fable', 'opus', 'sonnet', 'haiku'].includes(tier))) || (tk >= 0 && !tickets.ID.test(ticket || ''))) fail(`Usage: start${cfg.solo ? ' [--solo]' : ''}${cfg.models ? ' [--models <tier>]' : ''} [--ticket <ticket id>]`, 64);
+    if (ticket) {
+      if (!tickets.exists(project, ticket)) fail(`There is no ticket "${ticket}". Make it first with: ticket new ${ticket} --title <words>. No run was started.`);
+      let t; try { t = tickets.stateOf(project, ticket); } catch (e) { fail(`No run was started: ${e.message}. Stop and tell the user.`); }
+      if (t.status === 'DONE' || t.status === 'CLOSED') fail(`Ticket ${ticket} is ${t.status}. A finished ticket gets no new run; make a new ticket for new work. No run was started.`);
+    }
     const mode = solo ? '--solo' : undefined;
     // A pack that commits works only in a repository the user made (D59). The script never creates one.
     if (cfg.commits && !fs.existsSync(path.join(project, '.git'))) fail('This folder is not a git repository, and this pack commits its work. Stop and tell the user; do not create a repository.');
@@ -494,8 +539,9 @@ const commands = {
     const dir = path.join(runsDir, id);
     for (const d of ['handoffs', ...(cfg.roleHandoffs ? ['inbox'] : []), 'approvals', 'receipts', 'flags', 'snapshots', 'log']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     const sandbox = sandboxCheck();
-    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
+    writeJson(path.join(dir, 'run.json'), { id, pack: cfg.pack, status: 'active', solo: mode === '--solo', started: new Date().toISOString(), ...(ticket ? { ticket } : {}), stages: {}, sandbox: { start: sandbox, begins: 0, unsandboxedAt: [] } });
     fs.writeFileSync(activeFile, `${id}\n`);
+    if (ticket) track({ id, state: { ticket, stages: {} } }, undefined, { why: `run ${id} started` });
     // The run folder is the pack's working record, not part of the project's history. It is left out of git through the
     // repository's own exclude file, which is not committed; the project's .gitignore is not touched.
     const info = path.join(project, '.git', 'info'), exclude = path.join(info, 'exclude');
@@ -506,6 +552,7 @@ const commands = {
       }
     } catch (e) { console.log(`Note: .agent-team/ could not be added to .git/info/exclude (${e.code || e.message}), so it shows in \`git status\`. Do not add it to a commit.`); }
     console.log(`Sandbox at start: ${sandbox.state} (${sandbox.why}).`);
+    if (ticket) console.log(`Ticket ${ticket}: this run is recorded under it. Its status follows the run; you do not set it.`);
     console.log(`Run ${id} started.\nRun folder: ${path.relative(project, dir).split(path.sep).join('/')}\nStages: ${cfg.stages.map((s) => s.id).join(' -> ')}`);
     if (layers?.active) console.log(`Policy layers in effect: ${layers.notes.length} change(s), ${layers.pending.length} request(s) waiting for the user's approval. Run \`policy\` to list them, and tell the user about any request that is waiting.`);
     if (tier) commands.models(tier);
@@ -530,12 +577,33 @@ const commands = {
     if (!/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by)) fail('Give the approver\'s name: approve <gate> --by <name>', 64);
     const now = approved(run, gateId);
     if (gate.artifact && !now.file) fail(`Nothing to approve: ${gate.artifact} does not exist in the run folder.`);
+    // With the gate the user approves the ticket's plan. A file list that cannot be used stops the approval before it is recorded.
+    const partA = run.state.ticket ? tickets.planFiles(project, run.state.ticket, sha) : null;
+    if (partA && partA.problems.length) fail(`Nothing was recorded. The plan ${partA.file} has a file list that cannot be approved:\n- ${partA.problems.join('\n- ')}\nStop and tell the user. VISION corrects the plan in the design stage.`);
     const file = path.join(run.dir, 'approvals', `${gateId}.json`);
     const rec = fs.existsSync(file) ? readJson(file) : { gate: gateId, approvals: [] };
     if (!Array.isArray(rec.approvals)) fail(`The approval file for ${gateId} is damaged.`);
     rec.approvals.push({ by, sha: now.file, work: now.work, time: new Date().toISOString() });
     writeJson(file, rec);
     const left = gateProblems(run, gateId);
+    // With the gate, the user approves the ticket's plan: its file list becomes what a role may write from here on.
+    if (!left.length && run.state.ticket) {
+      const a = partA;
+      if (a && a.files.length) {
+        run.state.approvedFiles = { from: a.file, sha: a.sha, files: a.files, allowed: [], by, time: new Date().toISOString() }; save(run);
+        // Another open ticket on this machine that names the same file: said here, where the user is looking. A warning, not a refusal.
+        const mine = a.files.filter((x) => x.mark !== 'read-only').map((x) => x.glob), shared = [];
+        for (const o of tickets.all(project).tickets) {
+          if (o.id === run.state.ticket || o.status === 'DONE' || o.status === 'CLOSED' || !o.files.length) continue; // a stopped ticket is still open
+          const same = mine.filter((g) => o.files.includes(g));
+          if (same.length) shared.push(`${o.id} (${o.status}): ${same.slice(0, 10).join(', ')}`);
+        }
+        tickets.record(project, run.state.ticket, { by: 'run script', set: { files: mine }, why: `file list of ${mine.length} entr${mine.length === 1 ? 'y' : 'ies'} approved with gate ${gateId}` });
+        if (shared.length) console.log(`Warning: another open ticket on this machine lists the same file(s). Tell the user before any work starts; two tickets that change one file conflict when they merge.\n${shared.map((x) => `  ${x}`).join('\n')}`); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from ${a.file}. From here a role's write to a file that is not on it is refused, documents under docs/ apart.`);
+      }
+      else { delete run.state.approvedFiles; save(run); console.log(a ? `${a.file} lists no file in the form the script reads ("- new: \`path\`" under "## Files to change"), so no file list is in force: each role keeps its folders.` : 'This ticket has no plan.md, so no file list is in force: each role keeps its folders.'); }
+    }
+    if (!left.length) track(run, `${gateId.toUpperCase()}_APPROVED`, { by, why: `gate ${gateId} approved` });
     console.log(left.length ? `Recorded. Still needed: ${left.join('; ')}` : `Gate ${gateId} is approved.`);
   },
   gate(gateId) {
@@ -583,13 +651,46 @@ const commands = {
     if (!fs.existsSync(msgFile)) fail(`Write the commit message to ${base}/commit-msg.md first, then run this command again.`);
     const message = fs.readFileSync(msgFile, 'utf8');
     if (message.trim().length < 3 || message.length > 20000) fail(`${base}/commit-msg.md is empty or too long. Say what changed and why.`);
+    // A run that has a ticket names it in the commit, so that `git log` leads from any file to the ticket and its folder.
+    const ticket = run.state.ticket;
+    if (ticket && !message.split('\n').some((l) => l.trim() === `Ticket: ${ticket}`)) fail(`No commit: the message must have the line "Ticket: ${ticket}" on its own, as its last line. Add it to ${base}/commit-msg.md and run this command again.`);
     const badLine = message.split('\n').findIndex((l) => hasSecret(l));
     if (badLine >= 0) fail(`No commit: line ${badLine + 1} of the commit message holds what looks like a secret. Rewrite it without the value.`);
     // Exactly the files the stages of this run changed, as their receipts list them. A file that was changed and then removed is staged as a deletion.
     const listed = new Set();
     for (const s of cfg.stages) { const f = path.join(run.dir, 'receipts', `${s.id}.json`); if (run.state.stages[s.id]?.status === 'done' && fs.existsSync(f)) (readJson(f).changed || []).forEach((x) => listed.add(x)); }
-    const files = [...listed].filter((f) => fs.existsSync(path.join(project, f)) || git('ls-files', '--error-unmatch', '--', f).ok).sort();
+    let files = [...listed].filter((f) => fs.existsSync(path.join(project, f)) || git('ls-files', '--error-unmatch', '--', f).ok).sort();
     if (!files.length) fail('No commit: the stages of this run changed no file.');
+    // The ticket's record, docs/changes/<ticket-id>/record.md: what each stage changed, from the receipts, and what each role said in its handoff.
+    // The script writes the whole file here, so that it goes into the same commit as the code; `accept` allows it only while it is as written here.
+    if (ticket) {
+      let t; try { t = tickets.stateOf(project, ticket); } catch (e) { fail(`No commit: ${e.message}. Stop and tell the user.`); }
+      const inHead = (f) => git('cat-file', '-e', `HEAD:${f}`).ok, stages = [];
+      const short = (v) => tickets.clean(v, 500);
+      for (const s of cfg.stages) {
+        const rf2 = path.join(run.dir, 'receipts', `${s.id}.json`);
+        if (run.state.stages[s.id]?.status !== 'done' || !fs.existsSync(rf2)) continue;
+        const rows = (readJson(rf2).changed || []).map((f) => { const now = fs.existsSync(path.join(project, f)), was = inHead(f); return { file: f, change: was && now ? 'modified' : now ? 'created' : was ? 'deleted' : 'created, then removed', listed: listedWord(run, f) }; });
+        // What the role itself reported, from the handoff the run script already checked. Only these fields, and only when they say something.
+        const notes = [];
+        let h = null; try { h = s.writes ? readJson(path.join(run.dir, 'handoffs', `${s.writes}.json`)) : null; } catch { /* a handoff that cannot be read adds no note */ }
+        if (h && typeof h === 'object') {
+          if (typeof h.summary === 'string' && h.summary.trim()) notes.push(`Summary: ${short(h.summary)}`);
+          if (s.verdict && typeof h[s.verdict] === 'string') notes.push(`Verdict: ${short(h[s.verdict])}`);
+          for (const [k, label] of [['deviations', 'Deviation'], ['findings', 'Finding'], ['defects', 'Defect'], ['notRun', 'Not run'], ['notVerified', 'Not verified']]) if (Array.isArray(h[k])) for (const x of h[k].slice(0, 10)) if (typeof x === 'string' && x.trim()) notes.push(`${label}: ${short(x)}`);
+        }
+        // The record is committed: a note that holds what looks like a secret is left out, and the record says so.
+        const safe = notes.map((n) => (hasSecret(n) ? `${n.split(':')[0]}: left out of this record, because it holds what looks like a secret. It is in the run folder.` : n));
+        stages.push({ id: s.id, role: s.role, when: (run.state.stages[s.id].spans || []).at(-1)?.ended || '', files: rows, notes: safe });
+      }
+      const planFile = path.join(run.dir, 'plan.md'), plan = fs.existsSync(planFile) ? fs.readFileSync(planFile, 'utf8').slice(0, 20000) : '';
+      if (hasSecret(plan)) fail(`No commit: ${base}/plan.md holds what looks like a secret, and the plan goes into the ticket's record. Rewrite it without the value.`);
+      const count = stages.reduce((n, x) => n + x.files.length, 0);
+      const rel = tickets.writeRecord(project, t, stages, [`Run ${run.id} on branch \`${branch}\`.`, `Sent back by a review ${t.review} time(s), and by QA ${t.qa} time(s).`], plan);
+      run.state.recorded = { ...(run.state.recorded || {}), [rel]: sha(fs.readFileSync(path.join(project, rel))) }; save(run);
+      files = [...new Set([...files, rel])].sort();
+      console.log(`${rel} was written: ${stages.length} stage(s), ${count} file line(s).`);
+    }
     const secretFile = files.filter((f) => (cfg.secretPaths || []).some((p) => new RegExp(p, 'i').test(` ${f}`)));
     if (secretFile.length) fail(`No commit: a secret file is among the files this run changed: ${secretFile.join(', ')}. Nothing was staged.`);
     const add = git('add', '-A', '--', ...files);
@@ -612,9 +713,10 @@ const commands = {
     if (git('diff', '--cached', '--quiet', '--', ...files).ok) fail('No commit: the files this run changed are the same as in the last commit.');
     const made = git('commit', '-q', '-F', msgFile, '--only', '--', ...files);
     if (!made.ok) { git('reset', '-q', '--', ...files); fail(`The commit failed, and the files were unstaged. ${made.err || made.out.trim()}\nIf no identity is set, stop and tell the user: git settings are theirs.`); }
-    const sha = git('rev-parse', 'HEAD').out.trim();
-    run.state.commit = { sha, files, branch, time: new Date().toISOString() }; save(run);
-    console.log(`Committed ${files.length} file(s) on ${branch} as ${sha.slice(0, 12)}. Nothing was pushed.`);
+    const head = git('rev-parse', 'HEAD').out.trim();
+    run.state.commit = { sha: head, files, branch, time: new Date().toISOString() }; save(run);
+    track(run, 'READY_FOR_USER', { with: 'user', why: `committed on ${branch} as ${head.slice(0, 12)}; nothing was pushed` });
+    console.log(`Committed ${files.length} file(s) on ${branch} as ${head.slice(0, 12)}. Nothing was pushed.`);
   },
   accept(...rest) {
     const run = current(), problems = [];
@@ -641,11 +743,14 @@ const commands = {
     const last = path.join(run.dir, 'snapshots', 'last.json');
     if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(); between.push(...[...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f])); }
     const allowed = new Set(run.state.allowed || []), script = path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/');
-    const loose = [...new Set(between)].filter((f) => !allowed.has(f)).sort();
+    // The ticket's record, which the script wrote at the commit, is not "changed outside any stage" while it is exactly as the script left it.
+    const recorded = run.state.recorded || {}, asWritten = (f) => Object.hasOwn(recorded, f) && fs.existsSync(path.join(project, f)) && sha(fs.readFileSync(path.join(project, f))) === recorded[f];
+    const loose = [...new Set(between)].filter((f) => !allowed.has(f) && !asWritten(f)).sort();
     problems.push(...loose.map((f) => `changed outside any stage: ${f}. No role's stage owns this change. Show the user \`git diff -- ${f}\` and this command; only the user runs it, in a terminal: node ${script} accept --allow ${f}`));
     problems.push(...auditProblems(run));
     if (problems.length) fail(`The run cannot be accepted:\n- ${problems.join('\n- ')}`);
     run.state.status = 'accepted'; run.state.finished = new Date().toISOString(); save(run);
+    track(run, 'DONE', { with: '', why: `run ${run.id} accepted` });
     fs.rmSync(activeFile);
     const together = overlaps(run);
     if (cfg.stages.some((s) => s.group)) console.log(together.length ? `Ran at the same time: ${together.join('; ')}` : 'No stages ran at the same time in this run. Do not tell the user that any did.');
@@ -658,6 +763,7 @@ const commands = {
   abort() {
     const run = current();
     run.state.status = 'aborted'; run.state.finished = new Date().toISOString(); save(run);
+    track(run, 'ABORTED', { with: '', why: `run ${run.id} stopped` });
     fs.rmSync(activeFile);
     console.log(`Run ${run.id} stopped. Its folder is kept.`);
   },
@@ -754,6 +860,114 @@ const commands = {
     if (!out.models) console.log('  No models.json in the run folder, so the model of each role was not checked against a choice.');
     else console.log(out.models.mismatches.length ? `  Model check: ${out.models.mismatches.length} difference(s) from the recorded choice. Show the user each one:\n${out.models.mismatches.map((m) => `    ${m}`).join('\n')}` : `  Model check: every role ran on the tier recorded for it (${Object.entries(out.models.chosen).map(([k, v]) => `${k} ${v}`).join(', ')}).`);
     console.log(`Written to ${path.relative(project, path.join(run.dir, 'usage.json')).split(path.sep).join('/')}`);
+  },
+  ticket(action, id, ...rest) {
+    // The team's record of its tickets, under .agent-team/records/. Words only on the command line; a title is plain words.
+    const usage = 'Usage: ticket new [<ticket id>] [--source <name>] [--feature <name>] [--new-feature <name>] --title <words> | ticket set <ticket id> <title | priority | size | feature | new-feature> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
+    const text = (words, max) => { const t = tickets.clean(words.join(' '), max); if (hasSecret(t)) fail('That text holds what looks like a secret. Nothing was recorded.'); return t; };
+    // A feature name is taken only when it is already in use, so that `checkout` and `check-out` do not split one history. A new one is asked for by name.
+    const featuresFor = (old, fresh) => {
+      const known = tickets.knownFeatures(project), list = known.length ? known.join(', ') : 'none yet';
+      for (const n of [...old, ...fresh]) if (!tickets.FEATURE.test(n)) fail(`"${n}" cannot be a feature name. Use lower-case letters, digits and hyphens, at most 40 characters. Nothing was recorded.`, 64);
+      for (const n of old) if (!known.includes(n)) fail(`There is no feature "${n}". Features in use: ${list}. If this is a new feature, name it with --new-feature ${n} (or: ticket set <ticket id> new-feature ${n}). Nothing was recorded.`);
+      for (const n of fresh) if (known.includes(n)) fail(`Feature "${n}" is already in use. Name it with --feature ${n}. Nothing was recorded.`);
+      return [...new Set([...old, ...fresh])];
+    };
+    if (action === 'new') {
+      // Before --title: an id, a source, both or neither. Everything after --title is the title.
+      const words = [id, ...rest].filter((x) => x !== undefined), at = words.indexOf('--title'), head = at < 0 ? [] : words.slice(0, at);
+      const ids = [], opt = { source: [], feature: [], 'new-feature': [] };
+      for (let i = 0; i < head.length; i++) {
+        if (!head[i].startsWith('--')) { ids.push(head[i]); continue; }
+        const k = head[i].slice(2);
+        if (!Object.hasOwn(opt, k) || head[i + 1] === undefined || head[i + 1].startsWith('--')) fail(usage, 64);
+        opt[k].push(head[++i]);
+      }
+      const named = opt.source[0], sAt = opt.source.length ? 0 : -1;
+      if (at < 0 || ids.length > 1 || opt.source.length > 1) fail(usage, 64);
+      const features = featuresFor(opt.feature, opt['new-feature']);
+      if (sAt >= 0 && (!tickets.SOURCE.test(named) || named === 'generated' || !ids.length)) fail('--source names where a given ticket id came from: `user`, or the plain name of the ticketing system it was read from, in lower case with hyphens (jira, clickup, zoho-sprints). It needs a ticket id. Nothing was recorded.', 64);
+      const title = text(words.slice(at + 1), 120), given = ids.length ? ids[0] : tickets.idFromTitle(title), source = ids.length ? named || 'user' : 'generated';
+      if (title.length < 3) fail('Give the ticket a title of at least three characters: ticket new [<ticket id>] --title <words>', 64);
+      if (!tickets.ID.test(given)) fail(`"${given}" cannot be a ticket id. Use letters, digits, dots, hyphens and underscores, starting with a letter or a digit, at most 80 characters.`, 64);
+      if (tickets.exists(project, given)) fail(`Ticket ${given} already exists. Nothing was recorded.`);
+      tickets.record(project, given, { to: 'NEW', by: 'ticket command', set: { title, source, ...(features.length ? { features } : {}) }, why: 'ticket made' });
+      console.log(`Ticket ${given} made: "${title}" (id from: ${source}). The id is a label: this script checked it against no ticketing system.`);
+      console.log(`Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
+      return;
+    }
+    if (!['set', 'move', 'close', 'show'].includes(action) || !tickets.ID.test(id || '')) fail(usage, 64);
+    if (!tickets.exists(project, id)) fail(`There is no ticket "${id}".`);
+    const t = tickets.stateOf(project, id);
+    if (action === 'show') {
+      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; id from ${t.source || 'not recorded'}; features ${t.features.join(', ') || 'none'}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
+      for (const e of tickets.events(project, id).slice(-10)) console.log(`  ${e.time} ${e.from && e.from !== e.to ? `${e.from} -> ${e.to}` : e.to}${e.by ? `, by ${e.by}` : ''}${e.why ? `: ${e.why}` : ''}`);
+      return;
+    }
+    if (action === 'set') {
+      const [field, ...words] = rest, value = field === 'title' ? text(words, 120) : (words[0] || '');
+      if (field === 'feature' || field === 'new-feature') {
+        if (words.length !== 1) fail(usage, 64);
+        const added = featuresFor(field === 'feature' ? [value] : [], field === 'new-feature' ? [value] : []);
+        if (t.features.includes(value)) fail(`Ticket ${id} already names feature ${value}. Nothing was recorded.`);
+        tickets.record(project, id, { by: 'ticket command', set: { features: [...t.features, ...added] }, why: `feature ${value} added` });
+        console.log(`Ticket ${id}: features are now ${[...t.features, ...added].join(', ')}.`);
+        return;
+      }
+      const ok = field === 'title' ? value.length >= 3 : field === 'priority' ? tickets.PRIORITIES.includes(value) && words.length === 1 : field === 'size' ? tickets.SIZES.includes(value) && words.length === 1 : false;
+      if (!ok) fail(`Usage: ticket set <ticket id> title <words> | priority <${tickets.PRIORITIES.join(' | ')}> | size <${tickets.SIZES.join(' | ')}>`, 64);
+      tickets.record(project, id, { by: 'ticket command', set: { [field]: value }, why: `${field} set` });
+      console.log(`Ticket ${id}: ${field} is now ${value}.`);
+      return;
+    }
+    if (action === 'move') {
+      const at = rest.indexOf('--why'), why = at >= 0 ? text(rest.slice(at + 1), 500) : '';
+      if (rest.length < 1 || (at >= 0 && at !== 1) || (at < 0 && rest.length !== 1) || (at >= 0 && why.length < 3)) fail(usage, 64);
+      let to; try { to = tickets.moveTarget(t, rest[0]); } catch (e) { fail(`Nothing was recorded: ${e.message}.`); }
+      tickets.record(project, id, { to, by: 'ticket command', why: why || (rest[0] === 'RESUME' ? 'resumed' : ''), ...(to === 'WAITING_FOR_USER' ? { with: 'user' } : {}) });
+      console.log(`Ticket ${id}: ${t.status} -> ${to}.`);
+      return;
+    }
+    // close
+    if (rest.length) fail(usage, 64);
+    if (!['DONE', 'ABORTED', 'NEW'].includes(t.status)) fail(`Ticket ${id} is ${t.status}. A ticket is closed when its run was accepted (DONE), when it was stopped (ABORTED), or before any work began (NEW). Nothing was recorded.`);
+    if (fs.existsSync(activeFile) && current().state.ticket === id) fail(`Ticket ${id} has a run that is still active. Finish it with accept, or stop it with abort. Nothing was recorded.`);
+    tickets.record(project, id, { to: 'CLOSED', by: 'ticket command', with: '', why: `closed from ${t.status}` });
+    console.log(`Ticket ${id} is closed. Its status log and its runs are kept.`);
+  },
+  files(action, ...paths) {
+    // The file list the user approved with the plan. `files allow` is the user's alone: the hook refuses it to the main session and to every role.
+    const run = current(), list = run.state.approvedFiles;
+    if (action === undefined) {
+      if (!list) { console.log('No file list is in force in this run: each role keeps its folders.'); return; }
+      console.log(`File list in force, from ${list.from}, approved by ${list.by}:`);
+      for (const x of list.files) console.log(`  ${x.mark}: ${x.glob}`);
+      if (list.allowed.length) console.log(`Allowed by the user since: ${list.allowed.join(', ')}`);
+      const planned = list.files.filter((x) => x.mark !== 'read-only' && !/[*?]/.test(x.glob)).map((x) => x.glob), done = new Set();
+      for (const s of cfg.stages) { const rf = path.join(run.dir, 'receipts', `${s.id}.json`); if (fs.existsSync(rf)) (readJson(rf).changed || []).forEach((f) => done.add(f)); }
+      const open = planned.filter((f) => !done.has(f));
+      console.log(open.length ? `Planned and not changed by a finished stage yet: ${open.join(', ')}` : 'Every file named in the plan was changed by a finished stage.');
+      return;
+    }
+    if (action !== 'allow' || !paths.length) fail('Usage: files | files allow <file> [<file> ...]', 64);
+    if (!list) fail('No file list is in force in this run, so there is nothing to add to.');
+    const clean = paths.map((p) => p.replace(/^\.\//, ''));
+    for (const p of clean) if (p.startsWith('/') || p.split('/').includes('..') || /[*?\s]/.test(p) || tickets.outsideList(p)) fail(`"${p}" cannot be allowed: name one file inside the project, written out in full. Nothing was recorded.`, 64);
+    list.allowed = [...new Set([...list.allowed, ...clean])].sort(); save(run);
+    track(run, undefined, { by: 'user', why: `allowed outside the plan: ${clean.join(', ')}` });
+    console.log(`Allowed in this run, outside the plan: ${clean.join(', ')}. The role's folders still apply.`);
+  },
+  board(...rest) {
+    // Reads every ticket's status log. With no option it writes nothing. `--rebuild` writes the tracker again from those logs.
+    if (rest[0] === '--feature') {
+      if (rest.length !== 2 || !tickets.FEATURE.test(rest[1])) fail('Usage: board --feature <name>', 64);
+      const rows = tickets.byFeature(project, rest[1]);
+      console.log(rows.length ? `Tickets that name feature ${rest[1]} (${rows.length}), from the committed ticket folders and this machine's records:\n${rows.slice(0, 40).map((r) => `  ${r}`).join('\n')}${rows.length > 40 ? `\n  and ${rows.length - 40} more` : ''}` : `No ticket names feature ${rest[1]}. Features in use: ${tickets.knownFeatures(project).join(', ') || 'none yet'}.`);
+      return;
+    }
+    if (rest.length > 1 || (rest.length && rest[0] !== '--rebuild')) fail('Usage: board [--rebuild] | board --feature <name>', 64);
+    if (rest[0] === '--rebuild') { tickets.rebuild(project); if (fs.existsSync(path.join(project, tickets.INDEX))) console.log(`The index of ticket folders was built again: ${tickets.INDEX}`); console.log(`The tracker was built again from the status logs: ${path.relative(project, tickets.trackerFile(project)).split(path.sep).join('/')}`); return; }
+    console.log(tickets.board(project));
   },
   policy() {
     if (!layers) { console.log('This copy of the pack has no hook policy, so no policy layers apply.'); return; }

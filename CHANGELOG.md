@@ -1,12 +1,43 @@
 # Changelog
 
-## 0.4.1-pre.1
+## 0.4.0-pre.2
 
+- Version number: this release was first numbered 0.4.1-pre.1 on `main`. No tag of that number was made. It is renumbered 0.4.0-pre.2, because the next stable version is 0.4.0.
+- New: tickets and a board. `ticket new` makes a ticket, and `start --ticket <id>` records a run under it. The run script sets the ticket's status when a stage begins or ends, at an approval, at the commit, and when the run is accepted or stopped. Each change is one line in `.agent-team/records/tickets/<id>/status.jsonl`.
+- New: `.agent-team/records/TRACKER.md` is generated from the status logs after every change. `board` prints the state of all tickets in at most 15 lines and writes nothing; `board --rebuild` writes the tracker again.
+- New: by hand a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`. `ticket close` closes a ticket that is `DONE`, `ABORTED` or `NEW`.
+- A ticket id is the user's own, or the date and the title. No counter is used, because the records folder is local.
+- A ticket is the team's local record, not a ticket in Jira, ClickUp, Zoho Sprints or another system. Its id has two sources: the user gives it, or JARVIS reads it before the run through a connector the user set up. The pack ships no connector, and nothing is written back. `ticket new --source <name>` records where the id came from, and the tracker shows it.
+- The changed-file check leaves out `.agent-team/records/`, as it leaves out the run folder. A change there by a route the hook does not read is not detected.
+- A run started without `--ticket` is unchanged.
+- One sentence was added to the first step in `SKILL.md`, so that the orchestrator makes the ticket and reads the board. No role file changed.
+- This change was made directly in the pack. Regenerating the pack removes it.
+- Every role may read the tracker and a ticket's status log, and JARVIS gives each role the ticket id. Only the run script writes them.
+- New: a ticket may name features. A feature name is taken only when it is already in use; a new one is asked for with `--new-feature`. `board --feature <name>` lists the tickets that named it.
+- New: one folder for each ticket, `docs/changes/<ticket-id>/`, with one writer for each file. `plan.md` is VISION's (the files to change and the activities, approved with the plan gate). `results.md` is KAREN's. `record.md` is the run script's: at the commit it writes each stage, what the role reported in its handoff, and each file the stage was measured to change, and commits it with the code. On the light path there is no `plan.md` and the record quotes the approved plan. A change to `record.md` after the commit is found at `accept`.
+- New: `docs/changes/INDEX.md`, a generated list of the ticket folders with their status on this machine. It is not committed; the run script adds it to `.git/info/exclude` and writes it again after each status change and on `board --rebuild`.
+- Considered and not built: a plan and a change log as two parts of one LLD file. The run script would then have written into a file the user had approved, and a role and the script would have shared one file.
+- New: a run with a ticket commits only when the message has the line `Ticket: <ticket-id>`.
+- `skills/team-documents`: rules 5 to 9 now describe the ticket folder, its three files and who writes each, and rule 8 no longer says the project keeps no status of work. `SKILL.md`: features at `ticket new`, and the ticket line in the commit message.
+- Removed: the index file. KAREN no longer adds a row to `docs/INDEX.md`, and that path is taken out of her write paths in `hooks/policy.json`, `run-config.json` and `pack.spec.json`. Every ticket changed that one file, so two branches conflicted on it. A past ticket is found by the features in its plan, with `board --feature`. GRIOT is given those paths in place of index rows. A project that has an index keeps it as an archive.
+- Changed for that in the role files: `agents/karen.md`, `agents/griot.md`, `skills/team-documents/SKILL.md` and the one-line description of that skill in each role file. KAREN's change record is now `docs/changes/<ticket-id>/results.md`, and her write path is that file only; she no longer lists files in it.
+- `SECURITY.md` said the run script imports five Node modules and starts no process. It imports six and starts `git`. Corrected, with what the script writes outside the run folder.
+- New: the plan's file list. Approving the plan gate approves the list under `## Files to change` in the ticket's `plan.md`. From then on the hook refuses a role's write to a file that is not on it, documents under `docs/` apart, and the run script fails a stage that changed such a file by a route the hook does not read (detected, not prevented). `files` prints the list; `files allow <file>` adds one file and is the user's alone.
+- New: a stage does not begin when the plan reads differently from what was approved, and a plan that names a path outside the project or in a folder no role may write is not approved.
+- New: the record has a column that says whether each changed file was in the plan.
+- `hooks/policy.mjs` changed for the file list. No rule in it was loosened.
+- Not built: a setting that logs a file outside the list in place of refusing it, and a separate design gate. The plan gate comes after the design stage and its approval covers the ticket's plan.
+- VISION now always writes the ticket's `plan.md` when the design stage runs, and its write paths gain that one file. It writes an LLD under `docs/lld/` only when a developer could not build without it, as before.
+- New: when a file list is approved, the run script warns if another open ticket on this machine lists the same file.
+- Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
+- Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
+- 44 new tests in `tests/regression/tickets.test.mjs`.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.
 - This change was made directly in the pack. Regenerating the pack removes it.
 - Renamed: the run folder in a project is now `.agent-team/` (it had the earlier folder name), and the home folder is now `~/.agent-team/` (organisation policy and per-developer approvals). The environment variables that began with the earlier name now begin with `AGENT_TEAM_` (the only one the pack reads is `AGENT_TEAM_RECORDS`), and the sandbox check file is now `.git/hooks/agent-team-canary.txt`. The hook protects `.agent-team/` as it protected the earlier folder. A run, or an organisation policy file, made by an earlier version under the earlier folder name is not read: move the files to the new folder, or start the run again.
+- Documents, written by hand: the README's quick start now shows a request in an existing project and in a new one, and lists what JARVIS expects in a request. `SECURITY.md` gains a checklist of nine steps for checking that the protections are on, with the sandbox settings and the commands, and a section on how files and sensitive data are handled; the README carries a short summary of each. The README's status warning is removed, and the same facts are under Limitations. The README section "Measured results" is now "Results for this version".
 - Token budget: the budget taken from the one run on 0.2.0 is removed from `PACK-README.md` and `pack.spec.json`, because it was not measured on this version. No budget is set until this version has a live run. `RESULTS.md` is new and keeps the results and token figures of each version under its own heading; the README reports this version only. Changed by hand in both files with the same text.
 - Generated from `pack.spec.json` with its generator, version 0.1.0, catalog 0.1.0.
 - The regeneration changed no file of the team. `GOVERNANCE.md` changed: five claims now have tests behind them. The changes made by hand are listed above.

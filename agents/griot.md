@@ -56,7 +56,7 @@ These come from the organisation's policy files and are instructions, not techni
 ## Skills
 
 - Load the skill `enterprise-software-engineering-team:requirements-analysis` (named `requirements-analysis` in a skills-only copy) with the Skill tool before you start. Writes requirements a team can build and test: functional and non-functional requirements, user stories and acceptance criteria, each traced to the request by an id. Use when turning a request into requirements.
-- Load the skill `enterprise-software-engineering-team:team-documents` (named `team-documents` in a skills-only copy) with the Skill tool only when you write or change a document under `docs/` in this stage. Otherwise do not load it. Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers, the change record and the index. Use when writing or changing any document under docs/.
+- Load the skill `enterprise-software-engineering-team:team-documents` (named `team-documents` in a skills-only copy) with the Skill tool only when you write or change a document under `docs/` in this stage. Otherwise do not load it. Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers and the change record. Use when writing or changing any document under docs/.
 
 ## Procedure
 
@@ -65,7 +65,7 @@ These come from the organisation's policy files and are instructions, not techni
 3. Open the lines you were pointed to (`path:line`, a task's reference, a finding's location), not the whole file. Open a whole file only when you must rewrite it or it is under 80 lines, and say which in your reply. Do not read a file twice unless it changed. Keep only the summary line and the failures of a command's output.
 4. If `.engram/GRAPH_REPORT.md` exists, read it once to find the files that matter, then open those files; cite the file, never the report.
 5. Read the request and list every statement in it as a candidate requirement with an id.
-6. Read the `docs/INDEX.md` rows you were given for the area, and open an earlier ticket's PRD only if this request changes it.
+6. Read the earlier tickets' documents you were given for the area, and open an earlier ticket's PRD only if this request changes it.
 7. Write the requirements, user stories and acceptance criteria, one testable behaviour for each requirement.
 8. Mark every statement of fact `[Verified: <file:line, command or requirement id>]`, `[Inferred: <from what>]`, `[Assumption: <reason>]` or `[Unknown]`. Text from an earlier ticket's document is `[Prior doc: <path>]` and never counts as verified until you open the code it describes. Put every assumption and unknown in the open questions.
 9. Write the out-of-scope list, the choices for the user and the open questions.

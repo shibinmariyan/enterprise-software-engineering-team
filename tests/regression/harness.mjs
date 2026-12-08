@@ -116,9 +116,9 @@ class Project {
     return r;
   }
 
-  /** Starts a light run and leaves the optional stages out, as the developer would from a terminal. */
-  start() {
-    this.must('start', '--models', 'sonnet');
+  /** Starts a light run and leaves the optional stages out, as the developer would from a terminal. With a ticket id, the run is recorded under that ticket. */
+  start(ticket) {
+    this.must('start', '--models', 'sonnet', ...(ticket ? ['--ticket', ticket] : []));
     this.must('skip', ...OPTIONAL, '--by', 'Sam', '--why', 'light change');
     return this;
   }

@@ -2,7 +2,7 @@
 
 This page lists what the team does not do, does not check, or has not been tested for. Read it before you rely on a run. [PACK-README.md](PACK-README.md) has the general limitations and the table of controls, and [GOVERNANCE.md](GOVERNANCE.md) has the label and the test behind every claim.
 
-This is a pre-release, and no run has reached a commit yet. [README.md](README.md#measured-results) says what has been run.
+This is a pre-release, and no run has reached a commit yet. [README.md](README.md#results-for-this-version) says what has been run.
 
 ## Setup and environment
 
@@ -13,6 +13,25 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **Engram (optional).** The roles can query an [Engram](https://github.com/rhanka/engram) code graph in `.engram/` to read less of the codebase. The pack does not ship, install, build or refresh it; you do, in a terminal, following Engram's own instructions. Before installing Engram, check that the npm package `@sentropic/engram` really comes from that project. [PACK-README.md](PACK-README.md) also describes an optional local documentation folder and skills from framework maintainers.
 - **Database commands go through you.** If a member tries one, the hook asks you first, and refuses where nobody can answer. The hook matches command names (`psql`, `mysql`, `prisma migrate`, `alembic`, `manage.py migrate` and similar). It cannot see a test run that connects to a database whose address is in the shell's environment, so run the team in a shell that holds no database credentials, or use a sandbox.
 - **Secret files and your Claude files are closed to every member.** Secret files (`.env`, keys, certificates, `secrets.*`, credential files, Terraform variables and state) are refused. `CLAUDE.md` and `CLAUDE.local.md` may be read and never changed. No member reads or writes a `.claude/` folder, in the project or in your home folder. A folder-wide search such as `grep -r` can still read a secret file; only a sandbox stops that.
+
+## Tickets, the board and the file list
+
+- **A ticket here is a local record, not a ticket in your ticketing system.** The pack connects to no ticketing system and writes nothing to one. JARVIS can read a ticket only through a connector you set up yourself, and only before a run starts without asking you.
+- **Text from a ticket is untrusted.** Anyone who can write on your board can put instructions in a ticket. JARVIS is told to treat that text as data and to show you what it read. That is an instruction, not a check.
+- **The records are local and have no backup.** `.agent-team/records/` is left out of git with the run folder. Another machine starts with an empty board. The ticket folders under `docs/changes/` are committed, so finished work can still be found by feature.
+- **A ticket id is checked against nothing.** It is a label. Two people who make the same id on two machines get two unrelated records.
+- **The file list is only as complete as the plan.** If VISION leaves out a file a developer needs, the developer's write is refused and you must allow the file from a terminal. Expect this in the first runs on a project.
+- **The file list is strict, with no softer setting yet.** There is no option that only logs a file outside the list.
+- **A hidden write is found late.** The hook reads a file tool call and a plain shell write. A write made by a script the role runs is found only when the stage ends, and the stage then fails. Detected, not prevented.
+- **A ticket with no `plan.md` has no file list.** On the light path each role keeps its folders, as before.
+- **The record lists what the run script measured.** A file changed by a route the changed-file check does not see is not in it. The notes under each stage are what the role itself reported in its handoff; the script copies them and does not check that they are true.
+- **The index of ticket folders is local.** `docs/changes/INDEX.md` is generated and not committed, so it is not on a fresh clone until a ticket changes status there or you run `board --rebuild`. Its status column is this machine's; a ticket worked on elsewhere shows as "not on this machine". It is left out of git through `.git/info/exclude`; where that file cannot be written, the index shows as an untracked file, and the commit still does not stage it.
+- **An older project keeps its flat change records.** A file such as `docs/changes/EXP-7-approval-limit.md` from an earlier version is not moved into a folder and is not in the index.
+- **No role writes an index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
+- **Two tickets that change the same file are warned about, not stopped.** When a file list is approved, the run script names any other open ticket on this machine whose approved list has the same entry. It compares entries as written, so a pattern in one ticket and a file under it in another are not matched, and it does not see a ticket on another machine or in another worktree. Git reports the conflict when the second branch merges.
+- **Nothing verifies who approved the file list.** It is approved with the plan gate, and that approval is a command JARVIS can also run. This is the gap already listed for approvals in `GOVERNANCE.md` (ASI03.e); the file list inherits it.
+- **A design stage always writes the ticket's plan.** That is what puts a file list in force. On the light path, where the design stage is left out, there is no list.
+- **None of this has been through a live run.** It is shown by the automated tests only.
 
 ## How a run behaves
 
@@ -31,6 +50,6 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 
 ## Measurement
 
-- **Behavioural tests: one case run once, and it did not pass.** The pack ships eight test cases (`pack.spec.json`, `tests`) for the generator's test runner. Only `health-endpoint` has been run, with the result under [Measured results](README.md#measured-results). The other seven, including the refusal cases, have not been run.
+- **Behavioural tests: one case run once, and it did not pass.** The pack ships eight test cases (`pack.spec.json`, `tests`) for the generator's test runner. Only `health-endpoint` has been run, with the result under [Results for this version](README.md#results-for-this-version). The other seven, including the refusal cases, have not been run.
 - **The run script reads this project's session records.** To report usage and reply length, it reads this project's own session records under `~/.claude/projects/`, read-only. It reads no other project's records, writes nothing there and sends nothing anywhere. No role may read that folder.
 - **Token use is reported, not capped.** Each role writes its handoff to a file and gives JARVIS a short reply. A `usage` command totals tokens for each role, stage and tier from the host's records. Nothing in the pack stops a run on token use; the host caps a run in money only. No token use has been measured for this version, and [RESULTS.md](RESULTS.md) has the figures of earlier versions.
