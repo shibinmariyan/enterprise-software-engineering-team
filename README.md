@@ -252,7 +252,7 @@ These are the results for this version, 0.4.1-pre.1.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 163 of 163 pass |
+| Automated tests of the hook and the run script (`npm test`) | 168 of 168 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
