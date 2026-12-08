@@ -18,6 +18,11 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **Database commands go through you.** If a member tries one, the hook asks you first, and refuses where nobody can answer. The hook matches command names (`psql`, `mysql`, `prisma migrate`, `alembic`, `manage.py migrate` and similar). It cannot see a test run that connects to a database whose address is in the shell's environment, so run the team in a shell that holds no database credentials, or use a sandbox.
 - **Secret files and your Claude files are closed to every member.** Secret files (`.env`, keys, certificates, `secrets.*`, credential files, Terraform variables and state) are refused. `CLAUDE.md` and `CLAUDE.local.md` may be read and never changed. No member reads or writes a `.claude/` folder, in the project or in your home folder. A folder-wide search such as `grep -r` can still read a secret file; only a sandbox stops that.
 
+- **Two claims are below their minimum, and are accepted for 0.4.0.** `GOVERNANCE.md` sets `enforced` as the minimum for both, and the pack does not reach it.
+  - **ASI05.b: a role runs a command no pattern recognises, or code it wrote.** Not stopped. A developer role writes code and runs tests, and the test run executes that code.
+  - **ASI05.c: a role makes code run later, outside the run.** Detected for `.git/config` and `.git/hooks/`, not prevented, and not checked for any other route.
+  - What limits both is the host's sandbox, and only as far as it limits where a command can write. A run does not begin outside it unless you run `allow-unsandboxed --by <name>`; if you do, nothing limits them for that run.
+
 ## Tickets, the board and the file list
 
 - **A ticket here is a local record, not a ticket in your ticketing system.** The pack connects to no ticketing system and writes nothing to one. JARVIS can read a ticket only through a connector you set up yourself, and only before a run starts without asking you.
