@@ -32,6 +32,7 @@
 - Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
 - Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
 - 44 new tests in `tests/regression/tickets.test.mjs`.
+- `SECURITY.md`: version 0.4.0 will be the long-term support line, with security fixes for one year from the day it is released. It is not released yet.
 - **Security fixes.** Every earlier version is affected; update to this one. A security advisory gives the detail.
   - Approving a gate and skipping a stage are now commands the user runs in their own terminal. The hook refuses `approve`, `skip`, `prune`, `allow-unsandboxed` and `clear-tamper` to the team, and the run script refuses them inside an agent session. Approvals are kept outside the project, in `~/.agent-team/state`.
   - A change to the run folder, to `.git/config` or to `.git/hooks/` during a run is found after the tool call, and the run stops until the user runs `clear-tamper`. Detected, not prevented.
