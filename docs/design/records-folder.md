@@ -30,13 +30,13 @@ Give every project one records folder, laid out the same way everywhere, that ho
   runs/                        as today: handoffs, receipts, snapshots and the audit log of each run
 
 docs/
-  brd/   F-<nnn>-<name>.md                        one BRD for each feature
-  lld/   F-<nnn>-<name>/
+  brd/   <feature>.md                        one BRD for each feature
+  lld/   <feature>/
            overview.md                            the feature's current design, changed only when the design changes
            <ticket-id>.md                         one LLD for each ticket: Part A the plan, Part B the change log
 ```
 
-There is no index file in `docs/`. The feature folder is the index: its listing shows every ticket that touched the feature. `board --feature F-<nnn>` prints the same list with titles and dates.
+There is no index file in `docs/`. The feature folder is the index: its listing shows every ticket that touched the feature. `board --feature <feature>` prints the same list with titles and dates.
 
 ## Who writes what
 
@@ -70,7 +70,7 @@ Below the table: an activity log, one line for each status change, with the time
 
 ## The ticket LLD: Part A and Part B
 
-One file for each ticket, at `docs/lld/F-<nnn>-<name>/<ticket-id>.md`.
+One file for each ticket, at `docs/lld/<feature>/<ticket-id>.md`.
 
 **Part A, the plan.** Written by VISION at the design stage.
 
@@ -109,9 +109,26 @@ Two files can still conflict: the feature's BRD and its `overview.md`. Both are 
 
 To find past work on a similar task: look in the feature's folder, or run `git log -- <file>` and open the ticket LLD named in the commit.
 
+## Names: features and tickets
+
+**A feature is a short name**, in lower case with hyphens: `checkout`, `user-login`, `invoice-export`. It is the folder name under `docs/lld/` and the file name under `docs/brd/`.
+
+Short names drift: one ticket writes `checkout`, the next writes `check-out`, and the history splits in two. So `ticket new --feature <name>` accepts only a name that already has a folder. A new feature needs `--new-feature <name>`, and the run script prints the existing names first.
+
+**A ticket id is the id from the user's own tracker when there is one**, for example `PROJ-142`. When there is none, the run script makes one from the date and a short title: `2026-12-09-login-redirect`. It does not use a counter. The records folder is local, so two machines would both give out number 7, and the two LLD files would have the same name.
+
+Every ticket LLD is named by its ticket id. The folder it sits in is its feature.
+
 ## Light path
 
-A change of one or two files does not get a BRD or a design stage. JARVIS states the files in `plan.md`, the user approves the plan, and the run script writes a short ticket LLD from it: Part A is that file list, Part B is filled as for any ticket. The ticket still gets a tracker row and a ticket folder.
+A minor fix is tracked under its ticket id, with no BRD and no design stage. JARVIS states the files in `plan.md`, the user approves the plan, and the run script writes a short ticket LLD from it: Part A is that file list, Part B is filled as for any ticket. The ticket still gets a tracker row and a ticket folder.
+
+Where the file goes:
+
+- The fix touches a feature that has a folder: `docs/lld/<feature>/<ticket-id>.md`. Naming the feature costs one word, and the fix then shows in that feature's history.
+- It belongs to no feature (a build script, a dependency, a typing error in a shared file): `docs/lld/general/<ticket-id>.md`.
+
+A minor fix never creates a feature.
 
 ## Three choices where this differs from the pattern it follows, and why
 
@@ -149,6 +166,9 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 - An edit to Part A after the design gate is reported at the next stage end.
 - Two branches from one commit, each with a ticket on the same feature, merge with no conflict under `docs/lld/`.
 - Two tickets that name the same file: the second is refused at activation.
+- `ticket new --feature` with a name that has no folder is refused; with `--new-feature` it passes.
+- Two tickets made on the same day with different titles get different ids, with no shared counter.
+- A minor fix with no feature writes its LLD under `docs/lld/general/`, and creates no feature folder.
 - `close` refuses when Part B does not match the files the commit changes.
 - `board` changes no file.
 
@@ -161,8 +181,6 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 
 Step 1 alone gives the board and the status history. Step 3 is the one that changes a control, and it needs the closest review.
 
-## Open questions for the owner
+## Open question for the owner
 
-1. Feature ids: `F-001` numbered in order, or a short name?
-2. Should the light path need a feature id, or may a small fix name only a module?
-3. Priority (P1, P2, P3): does JARVIS suggest it and the user confirm, as in the pattern followed?
+Priority (P1, P2, P3): the note assumes JARVIS suggests it in the plan and the user confirms it at the plan gate. Say so if it should work another way.
