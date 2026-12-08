@@ -33,7 +33,7 @@ A skills-only copy (for example through `npx skills add`) does not run: its auth
 
 ## Use
 
-Ask your agent for the job in plain words, for example: "Use enterprise-software-engineering-team: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1. I am Sam and I approve the plan and leaving out the stages this does not need. This is the first run in this project: run onboarding first, and I accept the project facts block as VISION writes it (test harness only)."
+Ask your agent for the job in plain words, for example: "Use enterprise-software-engineering-team: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1. I am Sam. This is the first run in this project, so run onboarding first. Whenever something needs my approval, show it and stop; I will answer."
 
 ## Requirements
 
@@ -179,7 +179,7 @@ No behavioural test results are recorded for this version. Not tested on any hos
 - A search helper ("scout"): the factory has no helper kind yet, so none is generated and no role asks for one.
 - Tracker tickets (Jira, Zoho Sprints, ClickUp): the factory cannot attach a skill to the orchestrator, so the skill was left out.
 - A pull request description: its generator has not been supplied. JARVIS says so when asked and invents no template.
-- Refusing an approval given in advance: nothing stops JARVIS from recording an approval on words you wrote before the plan existed, and the pack's own tests do that. Until this is fixed, no test result is evidence that the approval steps work.
+- Checking an approval given in advance: JARVIS is told that an approval counts only after the thing approved was shown (an instruction). No script checks when the words were written. Seven of the pack's eight test cases still approve in their first message; only `health-endpoint` approves in a later one.
 - Seeded-defect tests and paired runs, which are needed before any model level or token saving can be called safe.
 
 ## More
