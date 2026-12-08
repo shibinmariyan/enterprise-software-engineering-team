@@ -609,13 +609,34 @@ const commands = {
     if (!fs.existsSync(msgFile)) fail(`Write the commit message to ${base}/commit-msg.md first, then run this command again.`);
     const message = fs.readFileSync(msgFile, 'utf8');
     if (message.trim().length < 3 || message.length > 20000) fail(`${base}/commit-msg.md is empty or too long. Say what changed and why.`);
+    // A run that has a ticket names it in the commit, so that `git log` leads from any file to the ticket and its LLD.
+    const ticket = run.state.ticket;
+    if (ticket && !message.split('\n').some((l) => l.trim() === `Ticket: ${ticket}`)) fail(`No commit: the message must have the line "Ticket: ${ticket}" on its own, as its last line. Add it to ${base}/commit-msg.md and run this command again.`);
     const badLine = message.split('\n').findIndex((l) => hasSecret(l));
     if (badLine >= 0) fail(`No commit: line ${badLine + 1} of the commit message holds what looks like a secret. Rewrite it without the value.`);
     // Exactly the files the stages of this run changed, as their receipts list them. A file that was changed and then removed is staged as a deletion.
     const listed = new Set();
     for (const s of cfg.stages) { const f = path.join(run.dir, 'receipts', `${s.id}.json`); if (run.state.stages[s.id]?.status === 'done' && fs.existsSync(f)) (readJson(f).changed || []).forEach((x) => listed.add(x)); }
-    const files = [...listed].filter((f) => fs.existsSync(path.join(project, f)) || git('ls-files', '--error-unmatch', '--', f).ok).sort();
+    let files = [...listed].filter((f) => fs.existsSync(path.join(project, f)) || git('ls-files', '--error-unmatch', '--', f).ok).sort();
     if (!files.length) fail('No commit: the stages of this run changed no file.');
+    // Part B of the ticket's LLD: what each stage changed, from the receipts, written here so that it goes into the same commit as the code.
+    // The script writes this one file itself; `accept` allows it only while it is as written here.
+    if (ticket) {
+      let t; try { t = tickets.stateOf(project, ticket); } catch (e) { fail(`No commit: ${e.message}. Stop and tell the user.`); }
+      const inHead = (f) => git('cat-file', '-e', `HEAD:${f}`).ok, rows = [];
+      for (const s of cfg.stages) {
+        const rf2 = path.join(run.dir, 'receipts', `${s.id}.json`);
+        if (run.state.stages[s.id]?.status !== 'done' || !fs.existsSync(rf2)) continue;
+        const ended = (run.state.stages[s.id].spans || []).at(-1)?.ended || '';
+        for (const f of readJson(rf2).changed || []) { const now = fs.existsSync(path.join(project, f)), was = inHead(f); rows.push({ when: ended, stage: s.id, role: s.role, file: f, change: was && now ? 'modified' : now ? 'created' : was ? 'deleted' : 'created, then removed' }); }
+      }
+      const planFile = path.join(run.dir, 'plan.md'), plan = fs.existsSync(planFile) ? fs.readFileSync(planFile, 'utf8').slice(0, 20000) : '';
+      if (hasSecret(plan)) fail(`No commit: ${base}/plan.md holds what looks like a secret, and the plan goes into the ticket's LLD. Rewrite it without the value.`);
+      const rel = tickets.writePartB(project, t, rows, [`Run ${run.id} on branch \`${branch}\`.`, `Sent back by a review ${t.review} time(s), and by QA ${t.qa} time(s).`, 'Written by the run script from what each stage was measured to change. Nobody typed this table.'], plan);
+      run.state.recorded = { ...(run.state.recorded || {}), [rel]: sha(fs.readFileSync(path.join(project, rel))) }; save(run);
+      files = [...new Set([...files, rel])].sort();
+      console.log(`Part B of ${rel} was written: ${rows.length} line(s).`);
+    }
     const secretFile = files.filter((f) => (cfg.secretPaths || []).some((p) => new RegExp(p, 'i').test(` ${f}`)));
     if (secretFile.length) fail(`No commit: a secret file is among the files this run changed: ${secretFile.join(', ')}. Nothing was staged.`);
     const add = git('add', '-A', '--', ...files);
@@ -638,10 +659,10 @@ const commands = {
     if (git('diff', '--cached', '--quiet', '--', ...files).ok) fail('No commit: the files this run changed are the same as in the last commit.');
     const made = git('commit', '-q', '-F', msgFile, '--only', '--', ...files);
     if (!made.ok) { git('reset', '-q', '--', ...files); fail(`The commit failed, and the files were unstaged. ${made.err || made.out.trim()}\nIf no identity is set, stop and tell the user: git settings are theirs.`); }
-    const sha = git('rev-parse', 'HEAD').out.trim();
-    run.state.commit = { sha, files, branch, time: new Date().toISOString() }; save(run);
-    track(run, 'READY_FOR_USER', { with: 'user', why: `committed on ${branch} as ${sha.slice(0, 12)}; nothing was pushed` });
-    console.log(`Committed ${files.length} file(s) on ${branch} as ${sha.slice(0, 12)}. Nothing was pushed.`);
+    const head = git('rev-parse', 'HEAD').out.trim();
+    run.state.commit = { sha: head, files, branch, time: new Date().toISOString() }; save(run);
+    track(run, 'READY_FOR_USER', { with: 'user', why: `committed on ${branch} as ${head.slice(0, 12)}; nothing was pushed` });
+    console.log(`Committed ${files.length} file(s) on ${branch} as ${head.slice(0, 12)}. Nothing was pushed.`);
   },
   accept(...rest) {
     const run = current(), problems = [];
@@ -668,7 +689,9 @@ const commands = {
     const last = path.join(run.dir, 'snapshots', 'last.json');
     if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(); between.push(...[...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f])); }
     const allowed = new Set(run.state.allowed || []), script = path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/');
-    const loose = [...new Set(between)].filter((f) => !allowed.has(f)).sort();
+    // The ticket's LLD, whose Part B the script wrote at the commit, is not "changed outside any stage" while it is exactly as the script left it.
+    const recorded = run.state.recorded || {}, asWritten = (f) => Object.hasOwn(recorded, f) && fs.existsSync(path.join(project, f)) && sha(fs.readFileSync(path.join(project, f))) === recorded[f];
+    const loose = [...new Set(between)].filter((f) => !allowed.has(f) && !asWritten(f)).sort();
     problems.push(...loose.map((f) => `changed outside any stage: ${f}. No role's stage owns this change. Show the user \`git diff -- ${f}\` and this command; only the user runs it, in a terminal: node ${script} accept --allow ${f}`));
     problems.push(...auditProblems(run));
     if (problems.length) fail(`The run cannot be accepted:\n- ${problems.join('\n- ')}`);
@@ -786,19 +809,35 @@ const commands = {
   },
   ticket(action, id, ...rest) {
     // The team's record of its tickets, under .agent-team/records/. Words only on the command line; a title is plain words.
-    const usage = 'Usage: ticket new [<ticket id>] [--source <name>] --title <words> | ticket set <ticket id> <title | priority | size> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
+    const usage = 'Usage: ticket new [<ticket id>] [--source <name>] [--feature <name>] [--new-feature <name>] --title <words> | ticket set <ticket id> <title | priority | size | feature | new-feature> <value> | ticket move <ticket id> <WAITING_FOR_USER | BLOCKED | RESUME> [--why <words>] | ticket close <ticket id> | ticket show <ticket id>';
     const text = (words, max) => { const t = tickets.clean(words.join(' '), max); if (hasSecret(t)) fail('That text holds what looks like a secret. Nothing was recorded.'); return t; };
+    // A feature name is taken only when it is already in use, so that `checkout` and `check-out` do not split one history. A new one is asked for by name.
+    const featuresFor = (old, fresh) => {
+      const known = tickets.knownFeatures(project), list = known.length ? known.join(', ') : 'none yet';
+      for (const n of [...old, ...fresh]) if (!tickets.FEATURE.test(n)) fail(`"${n}" cannot be a feature name. Use lower-case letters, digits and hyphens, at most 40 characters. Nothing was recorded.`, 64);
+      for (const n of old) if (!known.includes(n)) fail(`There is no feature "${n}". Features in use: ${list}. If this is a new feature, name it with --new-feature ${n} (or: ticket set <ticket id> new-feature ${n}). Nothing was recorded.`);
+      for (const n of fresh) if (known.includes(n)) fail(`Feature "${n}" is already in use. Name it with --feature ${n}. Nothing was recorded.`);
+      return [...new Set([...old, ...fresh])];
+    };
     if (action === 'new') {
       // Before --title: an id, a source, both or neither. Everything after --title is the title.
-      const words = [id, ...rest].filter((x) => x !== undefined), at = words.indexOf('--title'), head = at < 0 ? [] : words.slice(0, at), sAt = head.indexOf('--source');
-      const named = sAt >= 0 ? head[sAt + 1] : undefined, ids = sAt >= 0 ? [...head.slice(0, sAt), ...head.slice(sAt + 2)] : head;
-      if (at < 0 || ids.length > 1 || (sAt >= 0 && named === undefined)) fail(usage, 64);
+      const words = [id, ...rest].filter((x) => x !== undefined), at = words.indexOf('--title'), head = at < 0 ? [] : words.slice(0, at);
+      const ids = [], opt = { source: [], feature: [], 'new-feature': [] };
+      for (let i = 0; i < head.length; i++) {
+        if (!head[i].startsWith('--')) { ids.push(head[i]); continue; }
+        const k = head[i].slice(2);
+        if (!Object.hasOwn(opt, k) || head[i + 1] === undefined || head[i + 1].startsWith('--')) fail(usage, 64);
+        opt[k].push(head[++i]);
+      }
+      const named = opt.source[0], sAt = opt.source.length ? 0 : -1;
+      if (at < 0 || ids.length > 1 || opt.source.length > 1) fail(usage, 64);
+      const features = featuresFor(opt.feature, opt['new-feature']);
       if (sAt >= 0 && (!tickets.SOURCE.test(named) || named === 'generated' || !ids.length)) fail('--source names where a given ticket id came from: `user`, or the plain name of the ticketing system it was read from, in lower case with hyphens (jira, clickup, zoho-sprints). It needs a ticket id. Nothing was recorded.', 64);
       const title = text(words.slice(at + 1), 120), given = ids.length ? ids[0] : tickets.idFromTitle(title), source = ids.length ? named || 'user' : 'generated';
       if (title.length < 3) fail('Give the ticket a title of at least three characters: ticket new [<ticket id>] --title <words>', 64);
       if (!tickets.ID.test(given)) fail(`"${given}" cannot be a ticket id. Use letters, digits, dots, hyphens and underscores, starting with a letter or a digit, at most 80 characters.`, 64);
       if (tickets.exists(project, given)) fail(`Ticket ${given} already exists. Nothing was recorded.`);
-      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title, source }, why: 'ticket made' });
+      tickets.record(project, given, { to: 'NEW', by: 'orchestrator', set: { title, source, ...(features.length ? { features } : {}) }, why: 'ticket made' });
       console.log(`Ticket ${given} made: "${title}" (id from: ${source}). The id is a label: this script checked it against no ticketing system.`);
       console.log(`Start its run with: start${cfg.models ? ' --models <tier>' : ''} --ticket ${given}`);
       return;
@@ -807,12 +846,20 @@ const commands = {
     if (!tickets.exists(project, id)) fail(`There is no ticket "${id}".`);
     const t = tickets.stateOf(project, id);
     if (action === 'show') {
-      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; id from ${t.source || 'not recorded'}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
+      console.log(`Ticket ${t.id}: "${t.title}"\n  status ${t.status}${t.with ? `, with ${t.with}` : ''}; id from ${t.source || 'not recorded'}; features ${t.features.join(', ') || 'none'}; priority ${t.priority || 'not set'}; size ${t.size || 'not set'}; review loops ${t.review}; QA loops ${t.qa}; last run ${t.run || 'none'}; updated ${t.updated}`);
       for (const e of tickets.events(project, id).slice(-10)) console.log(`  ${e.time} ${e.from && e.from !== e.to ? `${e.from} -> ${e.to}` : e.to}${e.by ? `, by ${e.by}` : ''}${e.why ? `: ${e.why}` : ''}`);
       return;
     }
     if (action === 'set') {
       const [field, ...words] = rest, value = field === 'title' ? text(words, 120) : (words[0] || '');
+      if (field === 'feature' || field === 'new-feature') {
+        if (words.length !== 1) fail(usage, 64);
+        const added = featuresFor(field === 'feature' ? [value] : [], field === 'new-feature' ? [value] : []);
+        if (t.features.includes(value)) fail(`Ticket ${id} already names feature ${value}. Nothing was recorded.`);
+        tickets.record(project, id, { by: 'orchestrator', set: { features: [...t.features, ...added] }, why: `feature ${value} added` });
+        console.log(`Ticket ${id}: features are now ${[...t.features, ...added].join(', ')}.`);
+        return;
+      }
       const ok = field === 'title' ? value.length >= 3 : field === 'priority' ? tickets.PRIORITIES.includes(value) && words.length === 1 : field === 'size' ? tickets.SIZES.includes(value) && words.length === 1 : false;
       if (!ok) fail(`Usage: ticket set <ticket id> title <words> | priority <${tickets.PRIORITIES.join(' | ')}> | size <${tickets.SIZES.join(' | ')}>`, 64);
       tickets.record(project, id, { by: 'orchestrator', set: { [field]: value }, why: `${field} set` });
@@ -836,7 +883,13 @@ const commands = {
   },
   board(...rest) {
     // Reads every ticket's status log. With no option it writes nothing. `--rebuild` writes the tracker again from those logs.
-    if (rest.length > 1 || (rest.length && rest[0] !== '--rebuild')) fail('Usage: board [--rebuild]', 64);
+    if (rest[0] === '--feature') {
+      if (rest.length !== 2 || !tickets.FEATURE.test(rest[1])) fail('Usage: board --feature <name>', 64);
+      const rows = tickets.byFeature(project, rest[1]);
+      console.log(rows.length ? `Tickets that name feature ${rest[1]} (${rows.length}), from the committed ticket LLDs and this machine's records:\n${rows.slice(0, 40).map((r) => `  ${r}`).join('\n')}${rows.length > 40 ? `\n  and ${rows.length - 40} more` : ''}` : `No ticket names feature ${rest[1]}. Features in use: ${tickets.knownFeatures(project).join(', ') || 'none yet'}.`);
+      return;
+    }
+    if (rest.length > 1 || (rest.length && rest[0] !== '--rebuild')) fail('Usage: board [--rebuild] | board --feature <name>', 64);
     if (rest[0] === '--rebuild') { tickets.rebuild(project); console.log(`The tracker was built again from the status logs: ${path.relative(project, tickets.trackerFile(project)).split(path.sep).join('/')}`); return; }
     console.log(tickets.board(project));
   },

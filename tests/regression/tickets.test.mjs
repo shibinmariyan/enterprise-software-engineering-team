@@ -20,14 +20,14 @@ function fingerprint(f) {
   walk(records(f));
   return h.digest('hex');
 }
-const MESSAGE = 'Add the approval limit\n\nEXP-7: a claim over the limit needs a second approver.\n';
+const MESSAGE = 'Add the approval limit\n\nA claim over the limit needs a second approver.\n\nTicket: EXP-7\n';
 
 test('a ticket is made with the id given, starts as NEW, and appears in the tracker', () => {
   const f = project();
   const r = f.run('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
   assert.equal(r.code, 0, r.out);
   assert.equal(status(f, 'EXP-7'), 'NEW');
-  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| – \| NEW \|/);
+  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| – \| – \| NEW \|/);
 });
 
 test('the status of a ticket follows its run from the first stage to the accepted run, and nobody types it', () => {
@@ -174,7 +174,7 @@ test('a hand edit of the tracker is gone after the next status change', () => {
   fs.appendFileSync(path.join(records(f), 'TRACKER.md'), '| EXP-99 | P1 | Invented | S | DONE | – | 0 | 0 | now |\n');
   f.must('ticket', 'set', 'EXP-7', 'size', 'M');
   assert.doesNotMatch(tracker(f), /EXP-99/);
-  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| M \|/);
+  assert.match(rowOf(f, 'EXP-7'), /\| EXP-7 \| user \| – \| Approval limit \| – \| M \|/);
 });
 
 test('board prints at most 15 lines and changes no file', () => {
@@ -334,4 +334,123 @@ test('every role may read the board and a ticket\'s status log; none may write t
       assert.equal(f.hook(role, 'Write', { file_path: file, content: 'x' }).decision, 'deny', `${role} writes ${path.basename(file)}`);
     }
   }
+});
+
+// ---- Step 2: features, the ticket's LLD with its Part B, and the ticket named in the commit.
+
+const lld = (f, name = 'EXP-7.md') => fs.readFileSync(path.join(f.dir, 'docs', 'lld', name), 'utf8');
+/** A light run with a ticket, taken to the point where the commit can be made. */
+function readyToCommit(f, ...newArgs) {
+  f.must('ticket', 'new', 'EXP-7', ...newArgs, '--title', 'Approval', 'limit');
+  f.start('EXP-7').planned().stage('backend').stage('security-review').stage('qa');
+  return f;
+}
+
+test('a feature name is taken only when it is in use; a new one is asked for by name', () => {
+  const f = project();
+  let r = f.run('ticket', 'new', 'EXP-7', '--feature', 'approvals', '--title', 'Approval', 'limit');
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /There is no feature "approvals"\. Features in use: none yet/);
+  assert.ok(!fs.existsSync(records(f)), 'nothing was written');
+
+  f.must('ticket', 'new', 'EXP-7', '--new-feature', 'approvals', '--title', 'Approval', 'limit');
+  assert.match(rowOf(f, 'EXP-7'), /\| Approval limit \| approvals \|/);
+  f.must('ticket', 'new', 'EXP-8', '--feature', 'approvals', '--new-feature', 'receipts', '--title', 'Receipt', 'on', 'approval');
+  assert.match(rowOf(f, 'EXP-8'), /\| approvals, receipts \|/);
+
+  r = f.run('ticket', 'new', 'EXP-9', '--feature', 'approval', '--title', 'A', 'near', 'miss');
+  assert.notEqual(r.code, 0, 'a near miss is not taken for the feature');
+  assert.match(r.out, /Features in use: approvals, receipts/);
+  r = f.run('ticket', 'new', 'EXP-9', '--new-feature', 'approvals', '--title', 'Already', 'there');
+  assert.match(r.out, /already in use/);
+  r = f.run('ticket', 'new', 'EXP-9', '--new-feature', 'Check Out', '--title', 'Bad', 'name');
+  assert.notEqual(r.code, 0);
+
+  f.must('ticket', 'set', 'EXP-7', 'feature', 'receipts');
+  assert.match(rowOf(f, 'EXP-7'), /\| approvals, receipts \|/);
+  assert.notEqual(f.run('ticket', 'set', 'EXP-7', 'feature', 'payments').code, 0);
+  const b = f.must('board', '--feature', 'receipts').out;
+  assert.match(b, /EXP-7: Approval limit/);
+  assert.match(b, /EXP-8: Receipt on approval/);
+});
+
+test('a feature named in a committed ticket LLD is known on a machine that has no records of it', () => {
+  const f = project();
+  f.write('docs/lld/OLD-1.md', 'ticket: OLD-1\ntitle: First approval flow\nfeatures: [approvals]\n\n# OLD-1\n');
+  f.must('ticket', 'new', 'EXP-7', '--feature', 'approvals', '--title', 'Approval', 'limit');
+  const b = f.must('board', '--feature', 'approvals').out;
+  assert.match(b, /OLD-1: First approval flow \(docs\/lld\/OLD-1\.md\)/);
+  assert.match(b, /EXP-7: Approval limit/);
+});
+
+test('a run with a ticket commits only with the line "Ticket: <id>" in the message', () => {
+  const f = readyToCommit(project());
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), 'Add the approval limit\n\nFor ticket EXP-7.\n');
+  let r = f.run('commit');
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /must have the line "Ticket: EXP-7"/);
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')), 'nothing was written before the refusal');
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  r = f.run('commit');
+  assert.equal(r.code, 0, r.out);
+  assert.match(f.sh('git log -1 --format=%B'), /^Ticket: EXP-7$/m);
+});
+
+test('at the commit the run script writes Part B of the ticket LLD from the receipts, and the file goes into the same commit', () => {
+  const f = readyToCommit(project(), '--new-feature', 'approvals');
+  fs.writeFileSync(path.join(f.runDir, 'plan.md'), '# Plan\n\nAdd a limit to approvals. Stages: test-plan, backend, security-review, qa.\n');
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.must('commit');
+  const text = lld(f);
+  assert.match(text, /^ticket: EXP-7\ntitle: Approval limit\nfeatures: \[approvals\]\n/);
+  assert.match(text, /## Part A: the plan\n\nNo design stage wrote this part/);
+  assert.match(text, /> Add a limit to approvals\./, 'the approved plan is kept with the ticket');
+  assert.match(text, /\| test-plan \| karen \| `docs\/test\/EXP-7\.md` \| created \|/);
+  assert.match(text, /\| backend \| herbie \| `backend\/src\/approvals\/limit\.js` \| created \|/);
+  const committed = f.sh('git show --name-only --format= HEAD').split('\n');
+  assert.deepEqual(committed.sort(), ['backend/src/approvals/limit.js', 'docs/lld/EXP-7.md', 'docs/test/EXP-7.md']);
+  assert.equal(f.run('accept').code, 0, 'the file the script wrote does not count as changed outside a stage');
+});
+
+test('a change to the ticket LLD after the commit is found when the run is accepted', () => {
+  const f = readyToCommit(project());
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.must('commit');
+  fs.appendFileSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md'), '| later | backend | herbie | `invented.js` | created |\n');
+  const r = f.run('accept');
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /changed outside any stage: docs\/lld\/EXP-7\.md/);
+});
+
+test('an LLD that a design already wrote keeps its Part A and its name; only Part B is the script\'s', () => {
+  const f = project();
+  const partA = 'ticket: EXP-7\ntitle: Approval limit\nfeatures: []\n\n# EXP-7\n\n## Part A: the plan\n\n- modify `backend/src/approvals/approval.service.js`\n- new `backend/src/approvals/limit.js`\n';
+  f.write('docs/lld/EXP-7-approval-limit.md', partA);
+  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-7"');
+  readyToCommit(f);
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.must('commit');
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')), 'no second LLD file');
+  const text = lld(f, 'EXP-7-approval-limit.md');
+  assert.ok(text.startsWith(partA.trimEnd()), 'Part A is untouched');
+  assert.match(text, /## Part B: change log/);
+  assert.match(text, /\| backend \| herbie \| `backend\/src\/approvals\/limit\.js` \| created \|/);
+});
+
+test('a plan that holds what looks like a secret stops the commit before the LLD is written', () => {
+  const f = readyToCommit(project());
+  fs.writeFileSync(path.join(f.runDir, 'plan.md'), `# Plan\n\nUse ${SECRETS.find(([name]) => name === 'an AWS key')[1]} for the upload.\n`);
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  const r = f.run('commit');
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /plan\.md holds what looks like a secret/);
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')));
+});
+
+test('a run with no ticket commits as before: no ticket line is asked for and no LLD is written', () => {
+  const f = project();
+  f.start().planned().stage('backend').stage('security-review').stage('qa');
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), 'Add the approval limit\n');
+  assert.equal(f.run('commit').code, 0);
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld')));
 });

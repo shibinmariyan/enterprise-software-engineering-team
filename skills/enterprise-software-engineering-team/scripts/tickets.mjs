@@ -13,6 +13,8 @@ export const SIZES = ['S', 'M', 'L'];
 /** Where a ticket id came from: `user` (the user gave it), `generated` (the script made it), or the plain name of the ticketing system
  * the orchestrator read it from, through a connector the user set up (`jira`, `clickup`, `zoho-sprints`). A label: nothing here checks it. */
 export const SOURCE = /^[a-z0-9][a-z0-9-]{0,29}$/;
+/** A feature is a short name: the part of the product a ticket works on. A ticket may name several, or none. */
+export const FEATURE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** States a person or the orchestrator may put a ticket in. Every other state is set by the run script as the run moves. */
 export const SIDE = ['WAITING_FOR_USER', 'BLOCKED'];
 const FINAL = ['DONE', 'ABORTED', 'CLOSED'];
@@ -60,7 +62,7 @@ export function events(project, id) {
 /** The ticket as it stands now, worked out from its events. */
 export function stateOf(project, id) {
   const all = events(project, id);
-  const t = { id, title: id, priority: '', size: '', source: '', status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
+  const t = { id, title: id, priority: '', size: '', source: '', features: [], status: all[0].to, with: '', before: '', run: '', review: 0, qa: 0, created: all[0].time, updated: all[0].time };
   for (const e of all) {
     // `before` is the status to go back to from a side state.
     if (SIDE.includes(e.to) && !SIDE.includes(t.status)) t.before = t.status;
@@ -70,6 +72,7 @@ export function stateOf(project, id) {
     // A loop is one time the work was sent back: counted from the log itself, so it cannot differ from it.
     if (e.to === 'REVIEW_CHANGES' && e.from !== e.to) t.review++;
     if (e.to === 'QA_FAILED' && e.from !== e.to) t.qa++;
+    if (Array.isArray(e.set?.features)) t.features = e.set.features.filter((x) => typeof x === 'string');
     for (const k of ['title', 'priority', 'size', 'source']) if (e.set && typeof e.set[k] === 'string') t[k] = e.set[k];
   }
   return t;
@@ -107,8 +110,8 @@ const when = (iso) => String(iso).slice(0, 16).replace('T', ' ');
 export function trackerText(project) {
   const { tickets, damaged } = all(project);
   const open = tickets.filter((t) => t.status !== 'CLOSED'), closed = tickets.filter((t) => t.status === 'CLOSED');
-  const row = (t) => `| ${[t.id, t.source, t.priority, t.title, t.size, t.status, t.with, t.review, t.qa, when(t.updated)].map(cell).join(' | ')} |`;
-  const head = '| Ticket | Id from | Priority | Title | Size | Status | With | Review loops | QA loops | Updated (UTC) |\n|---|---|---|---|---|---|---|---|---|---|';
+  const row = (t) => `| ${[t.id, t.source, t.priority, t.title, t.features.join(', '), t.size, t.status, t.with, t.review, t.qa, when(t.updated)].map(cell).join(' | ')} |`;
+  const head = '| Ticket | Id from | Priority | Title | Features | Size | Status | With | Review loops | QA loops | Updated (UTC) |\n|---|---|---|---|---|---|---|---|---|---|---|';
   const log = [];
   for (const t of tickets) for (const e of events(project, t.id)) log.push(e);
   log.sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
@@ -159,3 +162,85 @@ export function moveTarget(t, word) {
   return word;
 }
 export const isFinal = (status) => FINAL.includes(status);
+
+// ---- The ticket's LLD: one committed file for each ticket, with a header, Part A (the plan) and Part B (the change log).
+
+const lldDir = (project) => path.join(project, 'docs', 'lld');
+const START = '<!-- part-b:start (written by the run script at the commit; an edit here is overwritten) -->';
+const END = '<!-- part-b:end -->';
+
+/** The header of a ticket LLD: `ticket:`, `title:` and `features: [a, b]` in its first 15 lines. Missing lines give empty values. */
+export function headerOf(text) {
+  const h = { ticket: '', title: '', features: [] };
+  for (const line of String(text).split('\n').slice(0, 15)) {
+    const m = /^(ticket|title|features):\s*(.*)$/.exec(line.trim());
+    if (!m) continue;
+    if (m[1] === 'features') h.features = m[2].replace(/^\[|\]$/g, '').split(',').map((x) => x.trim()).filter((x) => FEATURE.test(x));
+    else h[m[1]] = m[2].trim();
+  }
+  return h;
+}
+
+/** The LLD file of a ticket, from the project root: the one that exists (`<id>.md`, or `<id>-<short-name>.md`), else `<id>.md`. */
+export function lldOf(project, id) {
+  const dir = lldDir(project), plain = `${id}.md`;
+  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n === plain || (n.startsWith(`${id}-`) && n.endsWith('.md'))).sort() : [];
+  return `docs/lld/${found.includes(plain) ? plain : found[0] || plain}`;
+}
+
+/** Every ticket LLD in the project that has a header: `{ file, ticket, title, features }`. These files are committed, so every machine sees them. */
+export function lldHeaders(project) {
+  const dir = lldDir(project), out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const n of fs.readdirSync(dir).sort()) {
+    const f = path.join(dir, n);
+    if (!n.endsWith('.md') || !fs.statSync(f).isFile()) continue;
+    const h = headerOf(fs.readFileSync(f, 'utf8'));
+    if (h.ticket) out.push({ file: `docs/lld/${n}`, ...h });
+  }
+  return out;
+}
+
+/** The feature names in use: from the committed ticket LLDs, the feature design files, and this machine's tickets. */
+export function knownFeatures(project) {
+  const names = new Set();
+  for (const h of lldHeaders(project)) h.features.forEach((x) => names.add(x));
+  const dir = path.join(lldDir(project), 'features');
+  if (fs.existsSync(dir)) for (const n of fs.readdirSync(dir)) if (n.endsWith('.md') && FEATURE.test(n.slice(0, -3))) names.add(n.slice(0, -3));
+  for (const t of all(project).tickets) t.features.forEach((x) => names.add(x));
+  return [...names].sort();
+}
+
+/** Every ticket that names a feature: from the committed LLDs and from this machine's tickets, one line for each ticket. */
+export function byFeature(project, name) {
+  const rows = new Map();
+  for (const h of lldHeaders(project)) if (h.features.includes(name)) rows.set(h.ticket, `${h.ticket}: ${h.title || 'no title'} (${h.file})`);
+  for (const t of all(project).tickets) if (t.features.includes(name)) rows.set(t.id, `${t.id}: ${t.title} (${t.status}${rows.has(t.id) ? `; ${lldOf(project, t.id)}` : ''})`);
+  return [...rows.keys()].sort().map((k) => rows.get(k));
+}
+
+/**
+ * Writes Part B into the ticket's LLD and returns the file's path from the project root.
+ * An LLD that exists keeps everything outside Part B. One that does not exist is made, with the header and a Part A that says
+ * no design stage wrote one. `rows` are `{ when, stage, role, file, change }`; `facts` are lines shown above the table.
+ */
+export function writePartB(project, t, rows, facts, planText) {
+  const rel = lldOf(project, t.id), file = path.join(project, rel);
+  const table = rows.length
+    ? `| When (UTC) | Stage | Role | File | Change, against the last commit |\n|---|---|---|---|---|\n${rows.map((r) => `| ${[when(r.when), r.stage, r.role, `\`${r.file}\``, r.change].map(cell).join(' | ')} |`).join('\n')}`
+    : 'No file was changed.';
+  const part = `${START}\n${facts.map((x) => `- ${x}`).join('\n')}\n\n${table}\n${END}`;
+  let text;
+  if (fs.existsSync(file)) {
+    text = fs.readFileSync(file, 'utf8');
+    const a = text.indexOf(START), b = text.indexOf(END);
+    if (a >= 0 && b > a) text = `${text.slice(0, a)}${part}${text.slice(b + END.length)}`;
+    else text = `${text.replace(/\s*$/, '')}\n\n## Part B: change log\n\n${part}\n`;
+  } else {
+    const plan = planText ? `The plan the user approved, as the orchestrator wrote it:\n\n${planText.trim().split('\n').map((l) => `> ${l}`).join('\n')}` : 'No plan file was found in the run folder.';
+    text = `ticket: ${t.id}\ntitle: ${t.title}\nfeatures: [${t.features.join(', ')}]\n\n# ${t.id}: ${t.title}\n\n## Part A: the plan\n\nNo design stage wrote this part: the task took the light path.\n\n${plan}\n\n## Part B: change log\n\n${part}\n`;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  return rel;
+}

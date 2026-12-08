@@ -1,6 +1,6 @@
 # Design note: a records folder with a tracker, state, templates and tickets
 
-Status: approved by the owner on 2026-12-09. Step 1 is built: the tickets, their status, the tracker and the board. Steps 2 to 4 are not built.
+Status: approved by the owner on 2026-12-09. Steps 1 and 2 are built: the tickets, their status, the tracker and the board; features, Part B of the ticket's LLD and the ticket line in the commit. Steps 3 and 4 are not built.
 
 ## The problem
 
@@ -216,7 +216,7 @@ What this costs: the tracker and the open tickets have no backup, and a second m
 ## Order of work, one pull request each
 
 1. **Built.** The folder, the per-ticket status log, the generated tracker and the `ticket` and `board` commands. Status follows the run. No role file changes. `plan.md` and `decisions.md` stay in the run folder, where the hook already lets JARVIS write them; the templates and the ticket's working files come with step 2.
-2. The documents: BRD by feature, the ticket LLD with its header, Part A and Part B, the feature design file, the name guard, and the `Ticket:` line in the commit message. Part B is filled by the run script.
+2. **Built, in part.** Features with the name guard, the ticket LLD's header, Part B written by the run script at the commit, and the `Ticket:` line in the commit message. Built differently from this note: Part B is written once, at the commit, not at each stage end, because a file the script changes during a run would fail the run's own changed-file check; and it has no "In Part A?" column until step 3 can read Part A. Not built: the BRD by feature and the feature design file. The team's existing documents keep their names (`<ticket-id>-<short-name>.md`), and KAREN's change record and `docs/INDEX.md` are unchanged, so the index can still conflict between two branches.
 3. The design gate and the Part A check: the hash, writes outside Part A refused, deviations listed at the gate, and `logFileList`.
 4. Claims across tickets.
 

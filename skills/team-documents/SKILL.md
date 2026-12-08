@@ -20,7 +20,8 @@ Format rules for the documents this team writes under docs/: file names, the abs
 5. Change record, about half a page, in this order: abstract; ticket id, kind, size, branch, date; requirement ids added, changed or removed; files changed by role, from the handoffs and checked against `git status`; database: migrations added and whether any was run; decisions and deviations with their paths.
 6. Change record, continued: tests (commands, result summaries, criteria covered by automation, by manual steps, by neither); review results (security verdict and open low findings, QA verdict); not done, not run, not verified; follow-up requests.
 7. Index `docs/INDEX.md`: one table, one row for each finished ticket, in ticket-id order. Columns: Ticket, Date, Kind, Feature or area, Summary, Branch, BRD, PRD, TDD, LLD, Database, Test, Change record. A document cell is a link, or `–` when it was not written. Change no other row.
-8. Keep no status of work in progress in the project, and no record for each source file; `docs/changes/` and `git log` answer which ticket touched a file.
+8. The team's board and each ticket's status are kept by the run script under `.agent-team/records/`. You may read them; you write neither. Keep no status of work in progress in a document under `docs/`, and no record for each source file: Part B of the ticket's LLD, `docs/changes/` and `git log` answer which ticket touched a file.
+9. An LLD begins with three lines: `ticket: <ticket-id>`, `title: <title>` and `features: [<name>, <name>]`, with the feature names the orchestrator gave you (`features: []` when there are none). Then `## Part A: the plan`: first the files that need to change, each marked new, modify, delete or read-only, with the role that owns it; then the proposed activities in order, each with the files it touches and how it will be checked. Write no Part B: the run script writes it at the commit, from what each stage changed.
 
 ## Checks before you finish
 

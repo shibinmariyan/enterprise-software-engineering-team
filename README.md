@@ -243,17 +243,21 @@ The team keeps a record of each task as a ticket, so that a later session can se
 - **`TRACKER.md` is generated** from the status logs after every change. An edit to it is overwritten, and `board --rebuild` writes it again if it is lost.
 - **`board`** prints at most 15 lines: what waits for your approval, what waits for you, what is blocked or sent back, what is in progress and with which role, and what was finished in the last 7 days. It writes nothing.
 - **By hand** a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`.
+- **Features.** A ticket may name the features it works on (`checkout`, `user-login`). A name is taken only when it is already in use, so `checkout` and `check-out` do not split one history; a new feature is asked for with `--new-feature`. `board --feature <name>` lists every ticket that named it, from the committed ticket LLDs and this machine's records.
+- **The ticket's LLD and its change log.** At the commit the run script writes Part B of `docs/lld/<ticket-id>.md`: each stage, its role, each file it changed and how, taken from what the script measured. Nobody types that table. The file goes into the same commit as the code. On the light path, where no design stage ran, the script makes the file and puts the plan you approved in Part A.
+- **The ticket in the commit.** A run with a ticket commits only when the message has the line `Ticket: <ticket-id>`, so `git log -- <file>` leads from any file to its ticket.
 - **The board is the team's own.** JARVIS reads it at the start of a task and gives each role the ticket id. Every role may read the tracker and a ticket's status log; only the run script writes them.
 
 | Command | What it does |
 |---|---|
-| `ticket new [<id>] [--source <name>] --title <words>` | Makes a ticket, status `NEW`. `--source` records where a given id came from |
+| `ticket new [<id>] [--source <name>] [--feature <name>] [--new-feature <name>] --title <words>` | Makes a ticket, status `NEW`. `--source` records where a given id came from |
 | `start --ticket <id>` | Starts a run recorded under the ticket |
-| `ticket set <id> title\|priority\|size <value>` | Priority is `P1`, `P2` or `P3`; size is `S`, `M` or `L` |
+| `ticket set <id> title\|priority\|size\|feature\|new-feature <value>` | Priority is `P1`, `P2` or `P3`; size is `S`, `M` or `L`; `feature` adds a feature to the ticket |
 | `ticket move <id> WAITING_FOR_USER\|BLOCKED\|RESUME [--why <words>]` | The side states |
 | `ticket show <id>` | The ticket and its last 10 events |
 | `ticket close <id>` | Closes a ticket that is `DONE`, `ABORTED` or `NEW`. The status log and the runs are kept |
 | `board [--rebuild]` | Prints the board, or writes the tracker again |
+| `board --feature <name>` | Lists the tickets that name a feature |
 
 ### Ticket ids from Jira, ClickUp, Zoho Sprints and other systems
 
@@ -276,9 +280,11 @@ What is checked, and how far:
 - During a run, the main session changes the records only through the run script. Outside a run the hook does not check the main session, as for the run folder.
 - The records folder is local. It is left out of git with the rest of `.agent-team/`, so it has no backup and another machine does not see it.
 - The changed-file check does not look inside the records folder, so a change made there by a route the hook does not read is not detected.
-- A run started without `--ticket` works as before and makes no records folder.
+- A change to the ticket's LLD after the commit is found when the run is accepted, and the run is refused until you allow the file. A change made before the commit, outside Part B, is the role's own and is checked like any file it writes.
+- Part B lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
+- A run started without `--ticket` works as before: no records folder, no ticket line, no LLD written by the script.
 
-This is the first of the steps in [the design note](docs/design/records-folder.md). The documents by feature, the approved file list and the claims across tickets are not built yet.
+These are the first two steps in [the design note](docs/design/records-folder.md). Not built yet: the design gate with the approved file list, which will compare each changed file with Part A, and the claims across tickets. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
 
 ## Security model
 
@@ -377,7 +383,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 189 of 189 pass |
+| Automated tests of the hook and the run script (`npm test`) | 197 of 197 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -407,7 +413,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
-| `tests/regression/tickets.test.mjs` | 21 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, and a role cannot write the records |
+| `tests/regression/tickets.test.mjs` | 29 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, and Part B of the ticket's LLD |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 
