@@ -1,6 +1,6 @@
 # Security policy
 
-This page says which versions get security fixes, how to report a vulnerability, and what to do before you run the team. [GOVERNANCE.md](GOVERNANCE.md) has the threat model and the label of every control.
+This page says which versions get security fixes, how to report a vulnerability, what to do before you run the team, how to check that the protections are on, and how your files and sensitive data are handled. [GOVERNANCE.md](GOVERNANCE.md) has the threat model and the label of every control.
 
 ## Supported versions
 
@@ -52,13 +52,69 @@ A new, specific route for one of the known limits is still worth reporting priva
 
 ## Before you run it
 
-[README.md](README.md#check-that-the-protections-are-on) has the settings and the commands for checking each of these.
+[Check that the protections are on](#check-that-the-protections-are-on), below, has the settings and the commands for checking each of these.
 
 1. Turn on your host's sandbox. This is a requirement, not a tip. The pack's hook decides from the text of a shell command, and command text can be written so that the hook does not recognise it. With the sandbox on, a shell command from the main session or from a role could not write outside the project, or change `.git/config` or a file in `.git/hooks/`. This is recorded on Linux with Claude Code 2.1.339, and not yet on macOS. The sandbox does not protect files inside the project: a role that runs code can still change them, including the run folder and its records. The pack detects some such changes when a stage ends and does not prevent them.
 2. Read the hook and the run script before you install the pack. The hook is `hooks/policy.mjs`, its rules are in `hooks/policy.json`, and the run script is `skills/enterprise-software-engineering-team/scripts/run.mjs`.
 3. Do not paste secrets or customer data into a request. Give the name of a setting, not its value. The pack asks its roles not to open secret files, but a person who pastes a secret into the request has already put it in the model's context.
 4. Treat a pass as a model's judgement. E.D.I.T.H. (security review) and KAREN (QA) are models. Review the diff yourself before you merge or deploy.
 5. If you suspect an injection or a leak, stop the run and keep the run folder as the record. The run folder is `.agent-team/runs/enterprise-software-engineering-team/<run id>/` in your project. Do not delete it. It holds the handoffs, the receipts, the approvals and the audit log (`log/audit.jsonl`). Then report it as described under "Reporting".
+
+## Check that the protections are on
+
+The pack cannot check everything for you, and it cannot turn the host's sandbox on. Do these checks yourself, in a terminal. `<pack>` is the folder where the plugin is installed.
+
+**Before the first run**
+
+1. **Read what will run on your machine:** the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/`. The hook's rules are in `hooks/policy.json`.
+2. **Check the install.** Every line must start with `ok`, and the hook line must say "installed as a plugin":
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs
+   ```
+
+3. **Turn on the host's sandbox** in your Claude Code settings file, with these values. On Linux, install `bubblewrap` and `socat` first; without them Claude Code runs commands with no sandbox after a warning, and `failIfUnavailable` stops that:
+
+   ```json
+   {
+     "sandbox": {
+       "enabled": true,
+       "allowUnsandboxedCommands": false,
+       "failIfUnavailable": true
+     }
+   }
+   ```
+
+   Leave `excludedCommands` unset. Then print what your settings files say:
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs --sandbox
+   ```
+
+4. **Start Claude Code from a shell that holds no credentials:** no database address, no cloud keys, no tokens in the environment. The hook reads command text and cannot see what a test run connects to.
+5. **If you use policy files, check them.** `show` must report no problem, and nothing you did not expect under "In effect":
+
+   ```bash
+   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
+   ```
+
+**During a run**
+
+6. **Confirm the sandbox for this run.** Settings files can differ from the session, so the proof is the `sandbox:` line that the run script prints. Ask JARVIS for the run's status and read that line.
+7. **Read every permission prompt.** For a gated command (network, package install, database, deploy, remote git) the hook asks you. Read the whole command before you answer; the approval is yours, not the team's.
+
+**After a run**
+
+8. **Read the diff yourself** before you merge, push or deploy. A pass from E.D.I.T.H. or KAREN is a model's judgement.
+9. **Keep the run folder,** `.agent-team/runs/enterprise-software-engineering-team/<run id>/`. It holds the handoffs, the approvals and the hash-chained audit log, and the run script refuses to accept a run whose log does not check out.
+
+**What these checks do not show**
+
+- A shell command written to hide what it does can still pass the hook. The sandbox limits where it can write, and does not protect files inside your project.
+- Nothing proves that an approval recorded by JARVIS was given by a person.
+- The sandbox result was recorded on Linux only.
+
+"Before you run it" above explains the reasons, [GOVERNANCE.md](GOVERNANCE.md) lists every claim with its label and test, and [LIMITATIONS.md](LIMITATIONS.md) has the full list of what is not checked.
 
 ## What the pack does and does not do about prompt injection
 
@@ -76,6 +132,45 @@ The open limits:
 - An injected developer role can still write harmful code inside its own write paths. The hook limits where a developer writes, not what it writes. Only review and your own reading of the diff stand between that code and a commit.
 - Reviewer detection has not been measured. Nobody has measured how often E.D.I.T.H. or KAREN notice an injection, a planted instruction or harmful code. Do not assume they will.
 - The run script detects a skipped or failed step. It does not stop a model that decides not to run it.
+
+## How your files and sensitive data are handled
+
+**Where your data goes.** Whatever a role reads becomes part of that role's conversation with the model, through your own Claude Code session and account. The pack itself sends nothing anywhere: it has no web tool, adds no MCP server, and its hook and run script make no network call.
+
+| Kind of file or data | How the team treats it | Checked by |
+|---|---|---|
+| Secret files: `.env` files, keys and certificates, credential files, `secrets.*`, Terraform variables and state, `.npmrc`, `.netrc`, `kubeconfig`, and `~/.ssh`, `~/.aws`, `~/.gnupg` | No role may read or change them | the hook |
+| Other folders you treat as secret | Add them to `secretPaths` in a policy file (see [Customise the policy](README.md#customise-the-policy)); then no role may read or change them | the hook |
+| `CLAUDE.md` and `CLAUDE.local.md` | May be read, never changed | the hook |
+| `.claude/` folders, in the project and in your home folder | No role reads or writes them | the hook |
+| Project code and documents | Any role may read them. A role writes only inside its own write paths | the hook for file tools; the run script's changed-file check for the shell, which detects and does not prevent |
+| Folders no role should change | Add them to `forbiddenPaths` in a policy file | the hook |
+| A secret written into a handoff, a note, a commit message or a staged change | The stage or the commit is refused, and the file and line are named, never the value | the run script, by pattern |
+| Production data and customer records | Roles are told never to store them | an instruction only; nothing checks it |
+| Personal data in the code being changed | A change that touches it is never sized trivial or light, so it gets the full review | JARVIS's sizing, which is an instruction |
+
+**What the team stores, and where.**
+
+- **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
+- **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
+- **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
+- **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
+- **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.
+
+**What you must do yourself.**
+
+- Do not paste a secret or customer data into a request. Give the name of a setting, not its value. Once pasted, it is already in the model's context.
+- Keep production credentials and real customer data off the machine you run the team on.
+- Start Claude Code from a shell with no credentials in its environment.
+- Turn on the host's sandbox (see [Check that the protections are on](#check-that-the-protections-are-on)).
+
+**Known gaps.**
+
+- The secret-file rule matches file names. A folder-wide search such as `grep -r` can still read a secret file.
+- The secret scan matches by shape. A secret in a form no pattern knows is not seen.
+- A role that runs its own code can read any file your user can read. The hook does not see what that code opens.
+
+"The run script reads your session records" below has the detail on session records, and [GOVERNANCE.md](GOVERNANCE.md) has the data handling statement and the label of each control.
 
 ## The run script reads your session records
 

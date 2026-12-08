@@ -19,7 +19,7 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 - [How your files and sensitive data are handled](#how-your-files-and-sensitive-data-are-handled)
 - [What it never does](#what-it-never-does)
 - [Customise the policy](#customise-the-policy)
-- [Measured results](#measured-results)
+- [Results for this version](#results-for-this-version)
 - [Limitations](#limitations)
 - [Tests](#tests)
 - [Documentation map](#documentation-map)
@@ -225,7 +225,7 @@ A change in a sensitive area is never trivial or light. Sensitive areas are sign
 
 **A single session is the better choice for a trivial change,** because the team starts at least three agents for every change. If you choose one, JARVIS stops and does no work, so you then work without the team. A single session has no independent security review and no QA verdict.
 
-No token figure has been measured for this version yet (see [Measured results](#measured-results)).
+No token figure has been measured for this version yet (see [Results for this version](#results-for-this-version)).
 
 ## Tickets and the board
 
@@ -275,98 +275,22 @@ This is the first of the steps in [the design note](docs/design/records-folder.m
 
 ## Check that the protections are on
 
-The pack cannot check everything for you, and it cannot turn the host's sandbox on. Do these checks yourself, in a terminal. `<pack>` is the folder where the plugin is installed.
+The pack cannot turn the host's sandbox on, and it cannot check everything for you. [SECURITY.md](SECURITY.md#check-that-the-protections-are-on) has nine steps with the exact settings and commands. In short:
 
-**Before the first run**
-
-1. **Read what will run on your machine:** the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/`. The hook's rules are in `hooks/policy.json`.
-2. **Check the install.** Every line must start with `ok`, and the hook line must say "installed as a plugin":
-
-   ```bash
-   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs
-   ```
-
-3. **Turn on the host's sandbox** in your Claude Code settings file, with these values. On Linux, install `bubblewrap` and `socat` first; without them Claude Code runs commands with no sandbox after a warning, and `failIfUnavailable` stops that:
-
-   ```json
-   {
-     "sandbox": {
-       "enabled": true,
-       "allowUnsandboxedCommands": false,
-       "failIfUnavailable": true
-     }
-   }
-   ```
-
-   Leave `excludedCommands` unset. Then print what your settings files say:
-
-   ```bash
-   node <pack>/skills/enterprise-software-engineering-team/scripts/verify.mjs --sandbox
-   ```
-
-4. **Start Claude Code from a shell that holds no credentials:** no database address, no cloud keys, no tokens in the environment. The hook reads command text and cannot see what a test run connects to.
-5. **If you use policy files, check them.** `show` must report no problem, and nothing you did not expect under "In effect":
-
-   ```bash
-   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
-   ```
-
-**During a run**
-
-6. **Confirm the sandbox for this run.** Settings files can differ from the session, so the proof is the `sandbox:` line that the run script prints. Ask JARVIS for the run's status and read that line.
-7. **Read every permission prompt.** For a gated command (network, package install, database, deploy, remote git) the hook asks you. Read the whole command before you answer; the approval is yours, not the team's.
-
-**After a run**
-
-8. **Read the diff yourself** before you merge, push or deploy. A pass from E.D.I.T.H. or KAREN is a model's judgement.
-9. **Keep the run folder,** `.agent-team/runs/enterprise-software-engineering-team/<run id>/`. It holds the handoffs, the approvals and the hash-chained audit log, and the run script refuses to accept a run whose log does not check out.
-
-**What these checks do not show**
-
-- A shell command written to hide what it does can still pass the hook. The sandbox limits where it can write, and does not protect files inside your project.
-- Nothing proves that an approval recorded by JARVIS was given by a person.
-- The sandbox result was recorded on Linux only.
-
-[SECURITY.md](SECURITY.md) explains each step, [GOVERNANCE.md](GOVERNANCE.md) lists every claim with its label and test, and [LIMITATIONS.md](LIMITATIONS.md) has the full list of what is not checked.
+- **Before the first run:** read the hook and the scripts, run `verify.mjs`, turn on the sandbox and print its settings with `verify.mjs --sandbox`, start Claude Code from a shell with no credentials, and check any policy files with `policy-layers.mjs show`.
+- **During a run:** confirm the `sandbox:` line in the run's status, and read every permission prompt before you answer.
+- **After a run:** read the diff yourself, and keep the run folder.
 
 ## How your files and sensitive data are handled
 
-**Where your data goes.** Whatever a role reads becomes part of that role's conversation with the model, through your own Claude Code session and account. The pack itself sends nothing anywhere: it has no web tool, adds no MCP server, and its hook and run script make no network call.
+[SECURITY.md](SECURITY.md#how-your-files-and-sensitive-data-are-handled) has the full table. In short:
 
-| Kind of file or data | How the team treats it | Checked by |
-|---|---|---|
-| Secret files: `.env` files, keys and certificates, credential files, `secrets.*`, Terraform variables and state, `.npmrc`, `.netrc`, `kubeconfig`, and `~/.ssh`, `~/.aws`, `~/.gnupg` | No role may read or change them | the hook |
-| Other folders you treat as secret | Add them to `secretPaths` in a policy file (see [Customise the policy](#customise-the-policy)); then no role may read or change them | the hook |
-| `CLAUDE.md` and `CLAUDE.local.md` | May be read, never changed | the hook |
-| `.claude/` folders, in the project and in your home folder | No role reads or writes them | the hook |
-| Project code and documents | Any role may read them. A role writes only inside its own write paths | the hook for file tools; the run script's changed-file check for the shell, which detects and does not prevent |
-| Folders no role should change | Add them to `forbiddenPaths` in a policy file | the hook |
-| A secret written into a handoff, a note, a commit message or a staged change | The stage or the commit is refused, and the file and line are named, never the value | the run script, by pattern |
-| Production data and customer records | Roles are told never to store them | an instruction only; nothing checks it |
-| Personal data in the code being changed | A change that touches it is never sized trivial or light, so it gets the full review | JARVIS's sizing, which is an instruction |
-
-**What the team stores, and where.**
-
-- **In your project:** the documents under `docs/`, and the run folder `.agent-team/runs/enterprise-software-engineering-team/<run id>/` with the handoffs, receipts, approvals, usage figures and audit log. When a run has a ticket, also `.agent-team/records/`: the status log of each ticket (its id, its title, each status change with its time and reason) and the tracker generated from them. A title or a reason that looks like a secret is refused, by pattern.
-- **The audit log holds no command text or file content.** Each entry records the time, the caller, the tool, the action category, the decision and a hash of the tool's input.
-- **The run folder is kept out of git.** `start` adds `.agent-team/` to `.git/info/exclude`. Your `.gitignore` is not touched.
-- **Nothing is deleted.** The author's stated retention is 30 days, but the pack removes nothing: what it wrote stays until you remove it.
-- **Your session records are read, not copied.** To report token use the run script reads this project's own records under `~/.claude/projects/`, read-only. It keeps counts, model names, reply lengths and the paths of files read, not message text.
-
-**What you must do yourself.**
-
-- Do not paste a secret or customer data into a request. Give the name of a setting, not its value. Once pasted, it is already in the model's context.
-- Keep production credentials and real customer data off the machine you run the team on.
-- Start Claude Code from a shell with no credentials in its environment.
-- Turn on the host's sandbox (see [Check that the protections are on](#check-that-the-protections-are-on)).
-
-**Known gaps.**
-
-- The secret-file rule matches file names. A folder-wide search such as `grep -r` can still read a secret file.
-- The secret scan matches by shape. A secret in a form no pattern knows is not seen.
-- A role that runs its own code can read any file your user can read. The hook does not see what that code opens.
-
-[SECURITY.md](SECURITY.md) has the detail on session records, and [GOVERNANCE.md](GOVERNANCE.md) has the data handling statement and the label of each control.
+- **Where your data goes.** Whatever a role reads goes to the model through your own Claude Code session and account. The pack itself sends nothing anywhere.
+- **Secret files are closed.** No role may read or change `.env` files, keys, certificates, credential files and similar. You can add your own folders in a policy file. The rule matches file names, so a folder-wide search can still read one.
+- **Secrets in what the team writes are scanned for,** by pattern, in handoffs, notes, commit messages and staged changes.
+- **Production data and customer records:** roles are told never to store them. That is an instruction, and nothing checks it.
+- **What is stored:** documents under `docs/`, and the run and ticket records under `.agent-team/`, which is kept out of git. Nothing is ever deleted for you.
+- **Your part:** do not paste a secret or real customer data into a request, and keep production credentials off the machine.
 
 ## What it never does
 
@@ -428,7 +352,7 @@ If `show` reports a problem, the team is blocked until you fix or remove the fil
 
 [POLICY-LAYERS.md](POLICY-LAYERS.md) has the file format, the commands, a manual test and the limits. The organisation and approval files are a guardrail, not prevention, unless the host's sandbox is on.
 
-## Measured results
+## Results for this version
 
 These are the results for this version, 0.4.0-pre.2.
 
@@ -445,7 +369,7 @@ These are the results for this version, 0.4.0-pre.2.
 
 The ones most likely to affect you:
 
-- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Measured results](#measured-results) says what has been run.
+- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.
@@ -472,7 +396,7 @@ npm test
 
 The tests start the published `hooks/policy.mjs` and `scripts/run.mjs` as processes against a sample project in a temporary folder. They call no model and use no network.
 
-A passing test shows that a rule answers as written. It does not show how a live run behaves: see [Measured results](#measured-results).
+A passing test shows that a rule answers as written. It does not show how a live run behaves: see [Results for this version](#results-for-this-version).
 
 ## Documentation map
 
@@ -480,7 +404,7 @@ A passing test shows that a rule answers as written. It does not show how a live
 |---|---|
 | [PACK-README.md](PACK-README.md) | Install, use, the table of controls with their labels, request sizes, model levels, token use |
 | [GOVERNANCE.md](GOVERNANCE.md) | The threat model, every claim with its label and test, the OWASP mapping, your responsibilities |
-| [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what to do before you run the team |
+| [SECURITY.md](SECURITY.md) | How to report a vulnerability, what to do before you run the team, the checklist for the protections, and how files and sensitive data are handled |
 | [POLICY-LAYERS.md](POLICY-LAYERS.md) | Organisation, project and approval policy files |
 | [RESULTS.md](RESULTS.md) | Live run results and token figures, version by version |
 | [LIMITATIONS.md](LIMITATIONS.md) | Everything the team does not do, check or prove |

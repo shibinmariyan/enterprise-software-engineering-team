@@ -2,7 +2,7 @@
 
 This page lists what the team does not do, does not check, or has not been tested for. Read it before you rely on a run. [PACK-README.md](PACK-README.md) has the general limitations and the table of controls, and [GOVERNANCE.md](GOVERNANCE.md) has the label and the test behind every claim.
 
-This is a pre-release, and no run has reached a commit yet. [README.md](README.md#measured-results) says what has been run.
+This is a pre-release, and no run has reached a commit yet. [README.md](README.md#results-for-this-version) says what has been run.
 
 ## Setup and environment
 
@@ -31,6 +31,6 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 
 ## Measurement
 
-- **Behavioural tests: one case run once, and it did not pass.** The pack ships eight test cases (`pack.spec.json`, `tests`) for the generator's test runner. Only `health-endpoint` has been run, with the result under [Measured results](README.md#measured-results). The other seven, including the refusal cases, have not been run.
+- **Behavioural tests: one case run once, and it did not pass.** The pack ships eight test cases (`pack.spec.json`, `tests`) for the generator's test runner. Only `health-endpoint` has been run, with the result under [Results for this version](README.md#results-for-this-version). The other seven, including the refusal cases, have not been run.
 - **The run script reads this project's session records.** To report usage and reply length, it reads this project's own session records under `~/.claude/projects/`, read-only. It reads no other project's records, writes nothing there and sends nothing anywhere. No role may read that folder.
 - **Token use is reported, not capped.** Each role writes its handoff to a file and gives JARVIS a short reply. A `usage` command totals tokens for each role, stage and tier from the host's records. Nothing in the pack stops a run on token use; the host caps a run in money only. No token use has been measured for this version, and [RESULTS.md](RESULTS.md) has the figures of earlier versions.
