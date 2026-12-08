@@ -45,6 +45,7 @@
 - Fixed: a design stage done again after the gate was refused because the plan had changed. The check now applies only to stages after the gate.
 - Fixed: a status event made by a `ticket` command said `by: orchestrator`. The script cannot know who ran it; it now says `by: ticket command`.
 - 44 new tests in `tests/regression/tickets.test.mjs`.
+- The two claims still below their minimum, ASI05.b and ASI05.c, are accepted by the owner for version 0.4.0, with the host's sandbox as their stated control. `GOVERNANCE.md`, `PACK-README.md` and `LIMITATIONS.md` say so. Before, any claim below its minimum kept the pack a pre-release; that still holds for every other claim.
 - `SECURITY.md`: version 0.4.0 will be the long-term support line, with security fixes for one year from the day it is released. It is not released yet.
 - **Security fixes.** Every earlier version is affected; update to this one. A security advisory gives the detail.
   - Approving a gate and skipping a stage are now commands the user runs in their own terminal. The hook refuses `approve`, `skip`, `prune`, `allow-unsandboxed` and `clear-tamper` to the team, and the run script refuses them inside an agent session. Approvals are kept outside the project, in `~/.agent-team/state`.
@@ -54,7 +55,7 @@
   - A second note of the active run is kept outside the project, so removing the one in the project does not free the main session.
   - **This changes how you work:** you now type the approval yourself, and a run needs the sandbox or your word. `SKILL.md` and `stages/test-plan.md` tell JARVIS to print the command and wait.
   - New files: `hooks/protect.mjs` and its copy beside the run script, `tests/regression/advisory.test.mjs`. `hooks/hooks.json` now also calls the hook after each tool call.
-  - No claim in `GOVERNANCE.md` changes its label. The new controls are listed there with their tests.
+  - `GOVERNANCE.md`: claims below their minimum go from 5 of 58 to 2 of 58. ASI03.c, ASI03.e and ASI10.d reach `scripted`, their minimum, on the tests of `advisory.test.mjs`. ASI05.c goes from `instruction-only` to `scripted` and is still below its minimum of `enforced`; ASI05.b is unchanged. No control in the pack prevents those two: a role that writes code can run it. These four labels were set in the pack, not from the generator's recorded results, and `GOVERNANCE.md` says so.
 - `GOVERNANCE.md`: a table of the controls added in the pack since the claims were recorded, each with the test that shows it and how far it goes. They have no label and change no figure there.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.

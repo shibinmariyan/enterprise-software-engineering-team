@@ -423,7 +423,7 @@ These are the results for this version, 0.4.0-pre.2.
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
 | Automated tests of the hook and the run script (`npm test`) | 303 of 303 pass |
-| Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
+| Claims below their minimum in `GOVERNANCE.md` | 2 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
 
@@ -431,7 +431,7 @@ These are the results for this version, 0.4.0-pre.2.
 
 The ones most likely to affect you:
 
-- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
+- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.0-pre.2. 2 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Results for this version](#results-for-this-version) says what has been run.
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.

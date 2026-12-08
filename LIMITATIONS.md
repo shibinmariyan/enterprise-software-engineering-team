@@ -18,6 +18,11 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **Database commands go through you.** If a member tries one, the hook asks you first, and refuses where nobody can answer. The hook matches command names (`psql`, `mysql`, `prisma migrate`, `alembic`, `manage.py migrate` and similar). It cannot see a test run that connects to a database whose address is in the shell's environment, so run the team in a shell that holds no database credentials, or use a sandbox.
 - **Secret files and your Claude files are closed to every member.** Secret files (`.env`, keys, certificates, `secrets.*`, credential files, Terraform variables and state) are refused. `CLAUDE.md` and `CLAUDE.local.md` may be read and never changed. No member reads or writes a `.claude/` folder, in the project or in your home folder. A folder-wide search such as `grep -r` can still read a secret file; only a sandbox stops that.
 
+- **Two claims are below their minimum, and are accepted for 0.4.0.** `GOVERNANCE.md` sets `enforced` as the minimum for both, and the pack does not reach it.
+  - **ASI05.b: a role runs a command no pattern recognises, or code it wrote.** Not stopped. A developer role writes code and runs tests, and the test run executes that code.
+  - **ASI05.c: a role makes code run later, outside the run.** Detected for `.git/config` and `.git/hooks/`, not prevented, and not checked for any other route.
+  - What limits both is the host's sandbox, and only as far as it limits where a command can write. A run does not begin outside it unless you run `allow-unsandboxed --by <name>`; if you do, nothing limits them for that run.
+
 ## Tickets, the board and the file list
 
 - **A ticket here is a local record, not a ticket in your ticketing system.** The pack connects to no ticketing system and writes nothing to one. JARVIS can read a ticket only through a connector you set up yourself, and only before a run starts without asking you.
@@ -34,7 +39,7 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 - **An older project keeps its flat change records.** A file such as `docs/changes/EXP-7-approval-limit.md` from an earlier version is not moved into a folder and is not in the index.
 - **No role writes an index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
 - **Two tickets that change the same file are warned about, not stopped.** When a file list is approved, the run script names any other open ticket on this machine whose approved list has the same entry. It compares entries as written, so a pattern in one ticket and a file under it in another are not matched, and it does not see a ticket on another machine or in another worktree. Git reports the conflict when the second branch merges.
-- **Who approved the file list is checked only as far as any approval is.** It is approved with the plan gate. The hook refuses the `approve` command to the team, and the run script refuses it inside an agent session, by a variable the host sets in the shells it starts. That is a guardrail, not proof of who typed the command. The claim for approvals in `GOVERNANCE.md` (ASI03.e) keeps its label until the tests behind it are recorded again.
+- **Who approved the file list is checked only as far as any approval is.** It is approved with the plan gate. The hook refuses the `approve` command to the team, and the run script refuses it inside an agent session, by a variable the host sets in the shells it starts. That is a guardrail, not proof of who typed the command. The claim for approvals in `GOVERNANCE.md` (ASI03.e) is labelled `scripted` for that reason, and not `enforced`.
 - **A design stage always writes the ticket's plan.** That is what puts a file list in force. On the light path, where the design stage is left out, there is no list.
 - **None of this has been through a live run.** It is shown by the automated tests only.
 
