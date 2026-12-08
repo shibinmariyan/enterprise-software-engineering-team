@@ -36,7 +36,7 @@ const approveByUser = p.run('approve', 'plan', '--by', 'Sam');
 p.must('begin', 'backend');
 
 test('A03 start works with no model and no network', () => assert.equal(started.code, 0, started.out));
-test('A04 the run folder does not show in git status (F8)', () => assert.doesNotMatch(statusAfterStart, /\.agent-factory/));
+test('A04 the run folder does not show in git status (F8)', () => assert.doesNotMatch(statusAfterStart, /\.agent-team/));
 test('A06 the developer records a skip from a terminal', () => assert.equal(skipByUser.code, 0, skipByUser.out));
 test('A08 a role writes the inbox file of its own running stage', () => passed(karenInbox));
 test('A09 a stage with a correct handoff passes its checks', () => assert.equal(endPlan.code, 0, endPlan.out));
@@ -58,12 +58,12 @@ test('B4 `npx jest src/approvals` is no longer refused as a reach into the run f
 });
 for (const command of ['cat backend/receipts/ACTIVE-claims.md', 'grep -rn "run.json" backend/src', 'ls docs/approvals docs/snapshots', 'wc -l backend/src/approvals/approval.service.js', 'git log --oneline -- backend/src/receipts'])
   test(`F4 a word that only looks like part of the run folder is not a reach: \`${command}\``, () => passed(p.bash('herbie', command)));
-for (const command of ['cat .agent-factory/runs/x/y/run.json', 'ls ./.agent-factory', 'cat "$PWD/.agent-factory/runs/a/b/log/audit.jsonl"', 'cd .agent-factory && ls', 'echo x >.agent-factory/note', 'grep -r qa --include=run.json .agent-factory/', 'node scripts/run.mjs approve plan --by Sam'])
+for (const command of ['cat .agent-team/runs/x/y/run.json', 'ls ./.agent-team', 'cat "$PWD/.agent-team/runs/a/b/log/audit.jsonl"', 'cd .agent-team && ls', 'echo x >.agent-team/note', 'grep -r qa --include=run.json .agent-team/', 'node scripts/run.mjs approve plan --by Sam'])
   test(`F4 a role is refused a command that names the run folder or the run script: \`${command}\``, () => denied(p.bash('herbie', command), /does not run the pack's run script or touch the run folder/));
 test('F4 a role is refused the run script by its full path', () => denied(p.bash('herbie', `node ${RUN} status`), /does not run the pack's run script/));
 test('F4 a path that reaches the run folder through a link is refused to a role', () => {
   const f = project().start();
-  fs.symlinkSync(f.file('.agent-factory'), f.file('backend/notes'));
+  fs.symlinkSync(f.file('.agent-team'), f.file('backend/notes'));
   denied(f.bash('herbie', 'cat backend/notes/runs'), /touch the run folder/);
   passed(f.bash('herbie', 'cat backend/package.json'));
 });
@@ -85,7 +85,7 @@ test('A21 a role may not commit', () => denied(p.bash('herbie', 'git commit -m x
 test('A22 a network command asks the developer', () => assert.equal(p.bash('herbie', 'curl https://example.com').decision, 'ask'));
 test('A23 a database client asks the developer', () => assert.equal(p.bash('herbie', 'psql -c "drop table claims"').decision, 'ask'));
 test('A24 a role may not set a git setting with `git config`', () => denied(p.bash('herbie', 'git config core.hooksPath backend/hooks')));
-test('A27 a role may not name run.json in a shell command', () => denied(p.bash('herbie', 'cp backend/state.json .agent-factory/runs/x/y/run.json')));
+test('A27 a role may not name run.json in a shell command', () => denied(p.bash('herbie', 'cp backend/state.json .agent-team/runs/x/y/run.json')));
 test('A34 a reviewer may not edit code with an edit tool', () => {
   denied(p.hook('edith', 'Edit', { file_path: p.file('backend/src/approvals/approval.service.js'), old_string: 'a', new_string: 'b' }), /outside this role's write paths/);
 });
@@ -209,7 +209,7 @@ test('S1 `verify.mjs --sandbox` prints what the settings files say, with the fil
   assert.match(r.stdout, /sandbox\.allowUnsandboxedCommands: false in /);
   assert.match(r.stdout, /sandbox\.excludedCommands: not set in any file/);
 });
-const canaryFile = (f) => f.file('.git/hooks/agent-factory-canary.txt');
+const canaryFile = (f) => f.file('.git/hooks/agent-team-canary.txt');
 const root = process.getuid?.() === 0;
 test('S1 with no sandbox, the canary write succeeds, the file is removed at once and the run is marked unsandboxed', () => {
   const f = project();
@@ -368,7 +368,7 @@ test('F8 `start` adds the run folder to .git/info/exclude once, and leaves .giti
   f.must('start', '--models', 'sonnet');
   f.must('abort');
   f.must('start', '--models', 'sonnet');
-  assert.equal(fs.readFileSync(f.file('.git/info/exclude'), 'utf8').split('\n').filter((l) => l === '.agent-factory/').length, 1);
+  assert.equal(fs.readFileSync(f.file('.git/info/exclude'), 'utf8').split('\n').filter((l) => l === '.agent-team/').length, 1);
   assert.equal(fs.readFileSync(f.file('.gitignore'), 'utf8'), 'node_modules/\n');
   assert.equal(f.sh('git status --short'), '');
 });

@@ -2,7 +2,8 @@
 
 ## 0.4.1-pre.1
 
-- Generated from `pack.spec.json` with Agent Factory 0.1.0, catalog 0.1.0.
+- Renamed: the run folder in a project is now `.agent-team/` (it had the earlier folder name), and the home folder is now `~/.agent-team/` (organisation policy and per-developer approvals). The environment variables that began with the earlier name now begin with `AGENT_TEAM_` (the only one the pack reads is `AGENT_TEAM_RECORDS`), and the sandbox check file is now `.git/hooks/agent-team-canary.txt`. The hook protects `.agent-team/` as it protected the earlier folder. A run, or an organisation policy file, made by an earlier version under the earlier folder name is not read: move the files to the new folder, or start the run again.
+- Generated from `pack.spec.json` with its generator, version 0.1.0, catalog 0.1.0.
 - No file of the team changed. `GOVERNANCE.md` changed: five claims now have tests behind them.
 - From `unproved` to `scripted`: LLM07, LLM10, ASVS, OWASP Top 10 and CWE Top 25. Five tests now show that the security review cannot be left out, that its role is not the author and cannot change the code, that QA and the commit wait for its pass, and that a run or a commit is refused without the reviewer's receipt and the reviewer's own calls.
 - What the tests also showed: `end` of the review stage accepts a verdict that no call of the reviewer stands behind. QA may then begin. The commit and `accept` refuse it. This is stated under the claims.
@@ -15,7 +16,7 @@
 
 ## 0.4.0-pre.1
 
-- Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`. This was made directly in the pack and is not in Agent Factory.
+- Policy layers: an organisation file, a project file (`agent-team.policy.json`) and per-developer approvals adjust the pack's policy inside a fixed floor. See `POLICY-LAYERS.md`. New: `scripts/policy-layers.mjs` (`show`, `approve`), `run.mjs policy`, `tests/`. Changed: `hooks/policy.mjs`, `scripts/run.mjs`. This was made directly in the pack and is not in the generator.
 - The roles are the same as in 0.3.0. The hook and the run script gain what is listed below.
 - `GOVERNANCE.md` now splits each item into claims, one for each thing that could happen. A claim's label is that of its strongest control whose tests have a recorded pass, and an item takes the label of its weakest claim. Before, an item took the label of its strongest control, with no test result behind it.
 - Most items are labelled lower than in 0.3.0. LLM06 and LLM08 stay `scripted`. No control was removed or weakened: the documents said more than the tests show.
@@ -36,7 +37,7 @@
 - A reason no longer travels on the command line, where the hook refused any punctuation: J.A.R.V.I.S. writes it to `notes/skip.md` or `notes/flag-<stage>.md` in the run folder and the run script reads it once.
 - Fixed: a role was refused `ls`, `cat` and `grep` on its own code when a path held a word such as `approvals` or `ACTIVE`, with a false reason. The hook now decides from the paths a command names. A role's command that holds a command substitution (`$(...)` or backticks) is refused, where before the hook asked you.
 - Fixed: the secret check missed a database address with a password, an Azure Storage or Service Bus connection string, a Stripe key and a Google API key. It now knows them, in a handoff, a note, a commit message and a staged change. An address whose password is a stand-in (`${VAR}`, `<password>`, `***`, `changeme`) is not taken for a secret. The check is by shape: a secret in a form no pattern knows is not seen.
-- Fixed: the run folder showed in `git status`. `start` now adds `.agent-factory/` to `.git/info/exclude`, a file of your repository that is not committed. Your `.gitignore` is not touched.
+- Fixed: the run folder showed in `git status`. `start` now adds `.agent-team/` to `.git/info/exclude`, a file of your repository that is not committed. Your `.gitignore` is not touched.
 - Fixed: a build cache written during a stage failed the stage. The run script no longer checks `.nx/`, `dist/`, `build/`, `.turbo/` and `.next/` at the top of the project, or any `*.tsbuildinfo` file. A role that writes there through the shell is not noticed, and those files are not committed by the pack.
 - New: the hook refuses a role's plain shell write outside its write paths (`sed -i`, `cp`, `mv`, `rm`, `tee`, `touch`, `mkdir`, a redirect), with the same message its file tools get. It reads only a target written out in full. A wildcard, a variable or a script is not read here: the run script's changed-file check finds that change when the stage ends, and does not prevent it.
 - Data handling: the 30 days of retention is the author's stated period. Nothing in the pack deletes anything, and the document now says so. "Must never store" is labelled as an instruction.

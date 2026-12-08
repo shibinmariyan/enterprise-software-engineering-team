@@ -187,4 +187,4 @@ No behavioural test results are recorded for this version. Not tested on any hos
 
 ## More
 
-`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with Agent Factory 0.1.0 and compare.
+`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with its generator, version 0.1.0, and compare.

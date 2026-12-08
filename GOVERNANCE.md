@@ -65,9 +65,9 @@ The "plugin + sandbox" column is filled only from a recorded run with the host's
 - Recorded with: 2.1.339 (Claude Code) on linux, 2026-12-08. Settings: `sandbox.enabled: true`, `allowUnsandboxedCommands: false`, no `excludedCommands`. Nothing is recorded for another platform or version.
 - A shell command, from the main session or a role, could not write `.git/config` or a file in `.git/hooks/`.
 - A shell command could still write in the run folder: the folder is inside the project, which the sandbox leaves writable, and the run script needs it writable. So the sandbox does not prevent a role from changing the run's records, and the cells for those claims read "not prevented". When the run folder was denied to the shell by a setting, the run script could not start a run.
-- A shell command could not write under `~/.agent-factory/`. The pack keeps nothing there today.
+- A shell command could not write under `~/.agent-team/`. The pack keeps nothing there today.
 - A hook is not inside the sandbox: in the same run a hook process wrote where the shell could not. The pack does not use that yet.
-- A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-factory-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
+- A cell counts only for a run whose own check found the sandbox on. The run script makes that check at `start` and at each `begin`, by trying to write `.git/hooks/agent-team-canary.txt` and a file in the run folder; `status` prints the result. When the first write succeeds, the file is removed at once and the run is marked "unsandboxed".
 
 | Item | Title | Plugin | Skills-only | Plugin + sandbox | Claims below minimum | Test cases in `pack.spec.json` | Note |
 |---|---|---|---|---|---|---|---|
@@ -268,7 +268,7 @@ The test cases in `pack.spec.json` need a live model. None counts toward a label
 
 ### Tests behind the labels
 
-These are tests of Agent Factory, run against its templates and a reference pack. They are not run in your project.
+These are tests of the generator, run against its templates and a reference pack. They are not run in your project.
 
 | Test set | What it shows | Passed | Not passing |
 |---|---|---|---|

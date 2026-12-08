@@ -64,7 +64,7 @@ test('an approval covers exactly what was approved', () => {
 });
 
 test('a write path that reaches too far is refused, even from the organisation file', () => {
-  for (const glob of ['**', '*', '**/*.js', '*/src/**', '.git/hooks/**', 'apps/.claude/**', '.agent-factory/**', 'x/node_modules/**', '../other/**', '/etc/**', '~/x/**', '.env', 'config/secrets.json', 'CLAUDE.md', PROJECT_FILE, 'a b/**']) {
+  for (const glob of ['**', '*', '**/*.js', '*/src/**', '.git/hooks/**', 'apps/.claude/**', '.agent-team/**', 'x/node_modules/**', '../other/**', '/etc/**', '~/x/**', '.env', 'config/secrets.json', 'CLAUDE.md', PROJECT_FILE, 'a b/**']) {
     const r = applyLayers(view(), [org({ writePaths: { herbie: { add: [glob] } } })]);
     assert.equal(r.problems.length, 1, glob);
     assert.deepEqual(r.view.roles.herbie.writePaths, policy.callers.herbie.writePaths, glob);
@@ -164,8 +164,8 @@ test('hook: a write path the project file asks for waits for the approval', (t) 
 test('hook: an approvals file written into the project is ignored', (t) => {
   const f = fixture(); t.after(f.done);
   f.project({ writePaths: { herbie: { add: ['apps/expense-api/**'] } } });
-  fs.mkdirSync(path.join(f.proj, '.agent-factory', 'policy'), { recursive: true });
-  fs.writeFileSync(path.join(f.proj, '.agent-factory', 'policy', 'approvals.json'), JSON.stringify({ version: 1, approved: ['write-path herbie apps/expense-api/**'] }));
+  fs.mkdirSync(path.join(f.proj, '.agent-team', 'policy'), { recursive: true });
+  fs.writeFileSync(path.join(f.proj, '.agent-team', 'policy', 'approvals.json'), JSON.stringify({ version: 1, approved: ['write-path herbie apps/expense-api/**'] }));
   assert.equal(f.edit('apps/expense-api/src/a.ts').decision, 'deny');
 });
 
@@ -219,7 +219,7 @@ test('hook: no member of the team changes a policy file or approves a request', 
     assert.equal(f.sh(`sed -i s/a/b/ ${PROJECT_FILE}`, role).decision, 'deny', role);
     assert.equal(f.sh(`rm ${PROJECT_FILE}`, role).decision, 'deny', role);
     assert.equal(f.sh(`node ${SCRIPTS}/policy-layers.mjs approve`, role).decision, 'deny', role);
-    assert.equal(f.sh(`cp x.json ~/.agent-factory/policy/${PACK}/org.json`, role).decision, 'deny', role);
+    assert.equal(f.sh(`cp x.json ~/.agent-team/policy/${PACK}/org.json`, role).decision, 'deny', role);
   }
   assert.equal(f.sh(`cat ${PROJECT_FILE}`).decision, 'pass');
 });
