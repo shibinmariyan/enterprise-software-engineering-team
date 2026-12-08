@@ -227,7 +227,7 @@ export function byFeature(project, name) {
 export function writePartB(project, t, rows, facts, planText) {
   const rel = lldOf(project, t.id), file = path.join(project, rel);
   const table = rows.length
-    ? `| When (UTC) | Stage | Role | File | Change, against the last commit |\n|---|---|---|---|---|\n${rows.map((r) => `| ${[when(r.when), r.stage, r.role, `\`${r.file}\``, r.change].map(cell).join(' | ')} |`).join('\n')}`
+    ? `| When (UTC) | Stage | Role | File | Change, against the last commit | In Part A? |\n|---|---|---|---|---|---|\n${rows.map((r) => `| ${[when(r.when), r.stage, r.role, `\`${r.file}\``, r.change, r.listed].map(cell).join(' | ')} |`).join('\n')}`
     : 'No file was changed.';
   const part = `${START}\n${facts.map((x) => `- ${x}`).join('\n')}\n\n${table}\n${END}`;
   let text;
@@ -243,4 +243,37 @@ export function writePartB(project, t, rows, facts, planText) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
   return rel;
+}
+
+// ---- Part A's file list: what the user approves at the gate, and what a role may then write.
+
+const MARKS = ['new', 'modify', 'delete', 'read-only'];
+const NEVER_LISTED = ['.git', '.claude', '.claude-plugin', '.agent-team', 'node_modules'];
+/** A path that needs no entry in Part A: a document is each role's own output, and the pack's folder is never a role's. */
+export const outsideList = (rel) => !rel || rel.startsWith('..') || rel.startsWith('docs/') || rel.startsWith('.agent-team/');
+
+/**
+ * The file list of Part A of a ticket's LLD: `{ file, sha, files: [{ mark, glob }], problems }`, or null when the ticket has no LLD.
+ * Read from lines of the form "- new: `path`" (also modify, delete, read-only) between the Part A heading and the next heading.
+ * A path may be a pattern (`backend/tests/**`). A path that leaves the project, or reaches a folder no role may write, is a problem.
+ */
+export function partA(project, id, hash) {
+  const rel = lldOf(project, id), file = path.join(project, rel);
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, 'utf8'), lines = text.split('\n'), files = [], problems = [], section = [];
+  let inside = false;
+  for (const line of lines) {
+    if (/^##\s/.test(line)) { inside = /^##\s+Part A\b/i.test(line); continue; }
+    if (!inside) continue;
+    section.push(line);
+    const m = /^\s*[-*]\s*(new|modify|delete|read-only)\s*:\s*`([^`]+)`/i.exec(line);
+    if (!m) continue;
+    const mark = m[1].toLowerCase(), glob = m[2].trim().replace(/^\.\//, '');
+    if (!MARKS.includes(mark)) continue;
+    const parts = glob.split('/');
+    if (!glob || glob.startsWith('/') || parts.includes('..') || parts.some((p) => NEVER_LISTED.includes(p)) || /[\s\\]/.test(glob)) { problems.push(`\`${glob}\` cannot be approved: it leaves the project, or it reaches a folder no role may write`); continue; }
+    files.push({ mark, glob });
+  }
+  // The hash is of Part A only: the script itself adds Part B to the same file later.
+  return { file: rel, sha: hash(section.join('\n').trim()), files, problems };
 }

@@ -360,6 +360,19 @@ function track(run, to, extra = {}) {
   catch (e) { console.log(`Note: the status of ticket ${run.state.ticket} could not be recorded (${e.message}). The run goes on; tell the user.`); }
 }
 
+// The file list the user approved with Part A of the ticket's LLD. A file that is on it, or that the user allowed since, or that
+// needs no entry (a document), gives null. Otherwise the reason, in words for the role.
+function offList(run, f) {
+  const list = run.state.approvedFiles;
+  if (!list || tickets.outsideList(f)) return null;
+  if ((list.allowed || []).includes(f)) return null;
+  const hit = list.files.filter((x) => glob(x.glob).test(f));
+  if (!hit.length) return `is not in Part A of ${list.from}, the file list the user approved`;
+  if (hit.every((x) => x.mark === 'read-only')) return `is marked read-only in Part A of ${list.from}`;
+  return null;
+}
+const listedWord = (run, f) => (!run.state.approvedFiles ? 'no list' : f.startsWith('docs/') ? 'a document' : (run.state.approvedFiles.allowed || []).includes(f) ? 'allowed by the user' : offList(run, f) ? 'no' : 'yes');
+
 function stateLine(run) {
   const by = (f) => cfg.stages.filter(f).map((s) => s.id).join(', ') || 'none';
   const gates = Object.keys(cfg.gates).map((g) => `${g} ${gateProblems(run, g).length ? 'not approved' : 'approved'}`).join(', ');
@@ -387,6 +400,11 @@ function beginStage(stageId) {
     if (d.verdict && ds.verdict !== 'pass') fail(`Stage ${stage.id} waits for stage ${dep} to pass. Its verdict is "${ds.verdict}". Show the user the findings, begin again the stage of the role that did the work, then begin ${dep} again.`);
     const g = d.gateAfter;
     if (g) { const p = gateProblems(run, g); if (p.length) fail(`Stage ${stage.id} waits for an approval:\n- ${p.join('\n- ')}`); }
+  }
+  // Part A is what the user approved. If it reads differently now, no stage begins on the old list.
+  if (run.state.approvedFiles && run.state.ticket) {
+    const a = tickets.partA(project, run.state.ticket, sha), was = run.state.approvedFiles;
+    if (!a || a.sha !== was.sha) fail(`Stage ${stage.id} was not started: Part A of ${was.from} ${a ? 'was changed' : 'is gone'} after ${was.by} approved it. Show the user \`git diff -- ${was.from}\`. The file list is approved again with the gate: approve ${Object.keys(cfg.gates)[0]} --by <name>.`);
   }
   const st = run.state.stages[stage.id] || { status: 'new', retries: 0, fixCycles: 0 };
   if (st.status === 'running') fail(`Stage ${stage.id} is already running. End it first.`);
@@ -462,6 +480,8 @@ function endStage(stageId) {
   const problems = outside.map((f) => `changed outside the role's write paths${mates.length ? ` and those of ${mates.map((m) => m.id).join(', ')}, which ran at the same time` : ''}: ${f}. If a tool writes ${folder(f)} (a cache, a report, build output), the fix is the pack's ignored-paths list, which only the user changes; no role and not the orchestrator adds to it`);
   const banned = cfg.forbiddenPaths.map(glob);
   problems.push(...changed.filter((f) => banned.some((re) => re.test(f))).map((f) => `changed a path that policy forbids: ${f}`));
+  // After the user approved Part A, a changed file must be on its list. The hook refuses such a write when it can read it; this finds the rest.
+  problems.push(...changed.filter((f) => !outside.includes(f)).flatMap((f) => { const why = offList(run, f); return why ? [`changed a file that ${why}: ${f}. Put the file back, or stop and tell the user: only the user adds a file, in a terminal, with \`files allow ${f}\``] : []; }));
   if (stage.writes) problems.push(...(cfg.roleHandoffs && !run.state.solo ? captureInbox(run, stage) : handoffProblems(run, stage.writes)));
   // D68: a handoff that has a `changed` field must list exactly the files the script measured for this stage. Nothing is taken on the role's word.
   if (stage.writes && (own(cfg.handoffs, stage.writes) || []).some((f) => f.name === 'changed' && f.type === 'string-list')) {
@@ -555,12 +575,21 @@ const commands = {
     if (!/^[\p{L}\p{N} ._@-]{1,80}$/u.test(by)) fail('Give the approver\'s name: approve <gate> --by <name>', 64);
     const now = approved(run, gateId);
     if (gate.artifact && !now.file) fail(`Nothing to approve: ${gate.artifact} does not exist in the run folder.`);
+    // With the gate the user approves Part A of the ticket's LLD. A file list that cannot be used stops the approval before it is recorded.
+    const partA = run.state.ticket ? tickets.partA(project, run.state.ticket, sha) : null;
+    if (partA && partA.problems.length) fail(`Nothing was recorded. Part A of ${partA.file} has a file list that cannot be approved:\n- ${partA.problems.join('\n- ')}\nStop and tell the user. VISION corrects Part A in the design stage.`);
     const file = path.join(run.dir, 'approvals', `${gateId}.json`);
     const rec = fs.existsSync(file) ? readJson(file) : { gate: gateId, approvals: [] };
     if (!Array.isArray(rec.approvals)) fail(`The approval file for ${gateId} is damaged.`);
     rec.approvals.push({ by, sha: now.file, work: now.work, time: new Date().toISOString() });
     writeJson(file, rec);
     const left = gateProblems(run, gateId);
+    // With the gate, the user approves Part A of the ticket's LLD: its file list becomes what a role may write from here on.
+    if (!left.length && run.state.ticket) {
+      const a = partA;
+      if (a && a.files.length) { run.state.approvedFiles = { from: a.file, sha: a.sha, files: a.files, allowed: [], by, time: new Date().toISOString() }; save(run); console.log(`File list approved with the gate: ${a.files.length} entr${a.files.length === 1 ? 'y' : 'ies'} from Part A of ${a.file}. From here a role's write to a file that is not on it is refused, documents under docs/ apart.`); }
+      else { delete run.state.approvedFiles; save(run); console.log(a ? `Part A of ${a.file} lists no file in the form the script reads ("- new: \`path\`"), so no file list is in force: each role keeps its folders.` : 'This ticket has no LLD, so no file list is in force: each role keeps its folders.'); }
+    }
     if (!left.length) track(run, `${gateId.toUpperCase()}_APPROVED`, { by, why: `gate ${gateId} approved` });
     console.log(left.length ? `Recorded. Still needed: ${left.join('; ')}` : `Gate ${gateId} is approved.`);
   },
@@ -628,7 +657,7 @@ const commands = {
         const rf2 = path.join(run.dir, 'receipts', `${s.id}.json`);
         if (run.state.stages[s.id]?.status !== 'done' || !fs.existsSync(rf2)) continue;
         const ended = (run.state.stages[s.id].spans || []).at(-1)?.ended || '';
-        for (const f of readJson(rf2).changed || []) { const now = fs.existsSync(path.join(project, f)), was = inHead(f); rows.push({ when: ended, stage: s.id, role: s.role, file: f, change: was && now ? 'modified' : now ? 'created' : was ? 'deleted' : 'created, then removed' }); }
+        for (const f of readJson(rf2).changed || []) { const now = fs.existsSync(path.join(project, f)), was = inHead(f); rows.push({ when: ended, stage: s.id, role: s.role, file: f, change: was && now ? 'modified' : now ? 'created' : was ? 'deleted' : 'created, then removed', listed: listedWord(run, f) }); }
       }
       const planFile = path.join(run.dir, 'plan.md'), plan = fs.existsSync(planFile) ? fs.readFileSync(planFile, 'utf8').slice(0, 20000) : '';
       if (hasSecret(plan)) fail(`No commit: ${base}/plan.md holds what looks like a secret, and the plan goes into the ticket's LLD. Rewrite it without the value.`);
@@ -880,6 +909,28 @@ const commands = {
     if (fs.existsSync(activeFile) && current().state.ticket === id) fail(`Ticket ${id} has a run that is still active. Finish it with accept, or stop it with abort. Nothing was recorded.`);
     tickets.record(project, id, { to: 'CLOSED', by: 'orchestrator', with: '', why: `closed from ${t.status}` });
     console.log(`Ticket ${id} is closed. Its status log and its runs are kept.`);
+  },
+  files(action, ...paths) {
+    // The file list the user approved with Part A. `files allow` is the user's alone: the hook refuses it to the main session and to every role.
+    const run = current(), list = run.state.approvedFiles;
+    if (action === undefined) {
+      if (!list) { console.log('No file list is in force in this run: each role keeps its folders.'); return; }
+      console.log(`File list in force, from Part A of ${list.from}, approved by ${list.by}:`);
+      for (const x of list.files) console.log(`  ${x.mark}: ${x.glob}`);
+      if (list.allowed.length) console.log(`Allowed by the user since: ${list.allowed.join(', ')}`);
+      const planned = list.files.filter((x) => x.mark !== 'read-only' && !/[*?]/.test(x.glob)).map((x) => x.glob), done = new Set();
+      for (const s of cfg.stages) { const rf = path.join(run.dir, 'receipts', `${s.id}.json`); if (fs.existsSync(rf)) (readJson(rf).changed || []).forEach((f) => done.add(f)); }
+      const open = planned.filter((f) => !done.has(f));
+      console.log(open.length ? `Planned and not changed by a finished stage yet: ${open.join(', ')}` : 'Every file named in Part A was changed by a finished stage.');
+      return;
+    }
+    if (action !== 'allow' || !paths.length) fail('Usage: files | files allow <file> [<file> ...]', 64);
+    if (!list) fail('No file list is in force in this run, so there is nothing to add to.');
+    const clean = paths.map((p) => p.replace(/^\.\//, ''));
+    for (const p of clean) if (p.startsWith('/') || p.split('/').includes('..') || /[*?\s]/.test(p) || tickets.outsideList(p)) fail(`"${p}" cannot be allowed: name one file inside the project, written out in full. Nothing was recorded.`, 64);
+    list.allowed = [...new Set([...list.allowed, ...clean])].sort(); save(run);
+    track(run, undefined, { by: 'user', why: `allowed outside Part A: ${clean.join(', ')}` });
+    console.log(`Allowed in this run, outside Part A: ${clean.join(', ')}. The role's folders still apply.`);
   },
   board(...rest) {
     // Reads every ticket's status log. With no option it writes nothing. `--rebuild` writes the tracker again from those logs.

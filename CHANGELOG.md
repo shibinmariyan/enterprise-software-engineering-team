@@ -18,7 +18,12 @@
 - New: a run with a ticket commits only when the message has the line `Ticket: <ticket-id>`.
 - `skills/team-documents`: rule 8 no longer says the project keeps no status of work, and a new rule 9 gives the LLD its three header lines and its Part A. `SKILL.md`: features at `ticket new`, and the ticket line in the commit message.
 - Not changed: `docs/INDEX.md` and the change record KAREN writes. Two branches that both add an index row can still conflict.
-- 29 new tests in `tests/regression/tickets.test.mjs`.
+- New: the file list of Part A. Approving the plan gate approves the list in the ticket's LLD. From then on the hook refuses a role's write to a file that is not on it, documents under `docs/` apart, and the run script fails a stage that changed such a file by a route the hook does not read (detected, not prevented). `files` prints the list; `files allow <file>` adds one file and is the user's alone.
+- New: a stage does not begin when Part A reads differently from what was approved, and a Part A that names a path outside the project or in a folder no role may write is not approved.
+- New: Part B has a column that says whether each changed file was in Part A.
+- `hooks/policy.mjs` changed for the file list. No rule in it was loosened.
+- Not built: a setting that logs a file outside the list in place of refusing it, and a separate design gate. The plan gate comes after the design stage and its approval covers the LLD.
+- 38 new tests in `tests/regression/tickets.test.mjs`.
 - JARVIS loads less at its start. The text of each stage that applies after `begin` (which role to start, with which model, what it reads and writes, how the stage ends, the verdict rule) moved, word for word, from `SKILL.md` to `stages/<stage>.md`. `begin` prints that text when the stage starts, and so does `end --begin`. `SKILL.md` keeps every rule, the sizing, how to leave a stage out, the group order and each `begin` command. It is 31,727 characters; it was 45,395.
 - `begin` refuses, and records nothing, when a stage's text is missing or empty.
 - No rule was shortened or removed. What this saves in tokens is not measured yet: it needs a live run.

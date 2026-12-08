@@ -71,6 +71,18 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
   const runBase = `.agent-team/runs/${policy.pack}/`;
+  // The file list the user approved with Part A of the ticket's LLD (the run script records it at the gate). While it is in force,
+  // a role writes a file only when the list names it or the user allowed it since. A document under docs/ needs no entry.
+  const offList = (r) => {
+    const list = state?.approvedFiles;
+    if (!list || !Array.isArray(list.files) || !r || r.startsWith('..') || r.startsWith('docs/') || r.startsWith('.agent-team/')) return null;
+    if (Array.isArray(list.allowed) && list.allowed.includes(r)) return null;
+    const hit = list.files.filter((x) => x && typeof x.glob === 'string' && globToRegExp(x.glob).test(r));
+    const tail = 'Do not write it. Stop and report the file you need and why; only the user adds a file to the list.';
+    if (!hit.length) return `${r} is not in Part A of ${list.from}, the file list the user approved for this ticket. ${tail}`;
+    if (hit.every((x) => x.mark === 'read-only')) return `${r} is marked read-only in Part A of ${list.from}. ${tail}`;
+    return null;
+  };
   const inPack = (abs) => packRoots.some((root) => root.startsWith('/') && (abs === root || abs.startsWith(`${root}/`)));
   // A `.claude` folder, in the project or anywhere else (D61). The pack's own installed files are the one exception, for reading.
   const claudeDir = (p, forRead) => {
@@ -131,7 +143,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
       if (run && !(new RegExp(`^/${run}/(plan\\.md|decisions\\.md|commit-msg\\.md|notes/(skip|flag-[A-Za-z0-9-]+)\\.md)$`).test(inside) || (!policy.handoffs && new RegExp(`^/${run}/handoffs/[A-Za-z0-9-]+\\.json$`).test(inside)))) return deny(MAIN_EDIT);
     } else if (who.writePaths && !who.writePaths.some((g) => globToRegExp(g).test(r))) {
       return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
-    }
+    } else if (caller !== 'orchestrator' && offList(r)) return deny(offList(r));
     if (any(policy.secretPaths, ` ${r}`)) cats.add('secret-access');
   } else if (tool === 'Bash') {
     // A shell call may ask the host to run it outside the sandbox. The host ignores that only when the user's settings say so, so the pack refuses it too.
@@ -161,6 +173,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     if (touchesRun && caller !== 'orchestrator') return deny('A role does not run the pack\'s run script or touch the run folder through the shell.');
     // A role's command substitution would run before the hook could read what it gives. Refused, not asked: the user cannot see it either.
     if (caller !== 'orchestrator' && hasSubstitution(String(args.command ?? ''))) return deny('A role\'s shell command may not hold a command substitution (`$(...)` or backticks): the hook cannot read what it would give. Run the inner command on its own first, then use its result.');
+    if (touchesRun && /\bfiles\s+allow\b/.test(plain)) return deny('`files allow` is the user\'s alone, run in a terminal. Tell the user which file the role needs and why, show the exact command, and wait.');
     if (touchesRun && /\baccept\b[^;|&]*--allow\b/.test(plain)) return deny('`accept --allow` is the user\'s alone, run in a terminal. Show the user the file\'s diff and the exact command, and wait.');
     // The orchestrator may run the run script, as one plain command and nothing else.
     if (touchesRun && !/^\s*node\s+[^\s;|&<>$`()]*run\.mjs(\s+[\p{L}\p{N}._@:-]+)*\s*$/u.test(plain)) return deny('The run folder is changed only by the pack\'s run script, called as one plain command.');
@@ -174,6 +187,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
         const r = rel(t);
         if (!r || r.startsWith('..') || r.startsWith(runBase) || skip.some((re) => re.test(r) || re.test(`${r}/x`))) continue;
         if (!who.writePaths.some((g) => globToRegExp(g).test(r) || globToRegExp(g).test(`${r}/x`))) return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
+        if (offList(r)) return deny(offList(r));
       }
     }
     for (const seg of segments(shown)) {
@@ -294,7 +308,8 @@ function main() {
     let state = null;
     if ((policy.commit || policy.handoffs) && run) {
       // A run record that cannot be read blocks the call, like any other failure here.
-      state = { stages: JSON.parse(fs.readFileSync(path.join(runsDir, run, 'run.json'), 'utf8')).stages || {}, ...(policy.commit ? { branch: branchOf(projectDir) } : {}) };
+      const record = JSON.parse(fs.readFileSync(path.join(runsDir, run, 'run.json'), 'utf8'));
+      state = { stages: record.stages || {}, approvedFiles: record.approvedFiles || null, ...(policy.commit ? { branch: branchOf(projectDir) } : {}) };
     }
     if (policy.models && run) {
       // The table the run script wrote. Missing is not an error here: the decision says to run `models` first. A file that is there and cannot be read blocks.
