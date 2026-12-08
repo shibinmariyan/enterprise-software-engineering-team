@@ -111,12 +111,12 @@ Before it starts, JARVIS restates the request and shows you the kind of work and
 | Component | Count | Purpose |
 |---|---:|---|
 | Orchestrator | 1 | JARVIS runs the stages, records approvals and has the run script make the commit |
-| Role subagents | 8 | One specialist per kind of work, each with its own tools and write paths |
+| Role subagents | 8 | One specialist per kind of work, each with its own tools and its own limits on what it may write |
 | Skills | 13 | The orchestrator's procedure, plus standards and methods a role loads when it needs them |
 | Policy hook | 1 | Checks every tool call of the team before it runs, with no model involved |
 | Run script | 1 | Starts and ends each stage, checks handoffs and changed files, keeps a hash-chained audit log |
 | Policy layers | 3 files | Optional organisation, project and approval files that adjust the policy inside a fixed floor |
-| Tests | 185 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
+| Tests | 224 | Automated tests of the hook, the run script and the policy layers, run against the published files (`npm test`) and on every push |
 | Behavioural test cases | 8 | Whole-run cases in `pack.spec.json`; one has been run, and it did not pass |
 
 Skills by area:
@@ -149,14 +149,14 @@ The pack has standards skills for those stacks only. On another stack the roles 
 
 ## How it works
 
-You talk only to JARVIS. Each role is a separate subagent with its own tools and write paths. The run script is a fixed program that JARVIS is told to run. The policy hook works without the model's cooperation.
+You talk only to JARVIS. Each role is a separate subagent with its own tools and its own limits on what it may write. The run script is a fixed program that JARVIS is told to run. The policy hook works without the model's cooperation.
 
 ```mermaid
 flowchart TD
     U([You]) -->|request and approvals| J[JARVIS orchestrator]
     J -->|starts one role per stage, with a model tier| R[Role subagent]
     J -->|begin, end, skip, approve, accept| S[Run script]
-    R -->|code and documents, own write paths only| P[(Project files)]
+    R -->|code and documents, each within its own limits| P[(Project files)]
     R -->|handoff| I[(Inbox file)]
     I --> S
     S -->|checks, then copies| H[(Run folder: handoffs, verdicts, usage)]
@@ -294,7 +294,7 @@ What is checked, and how far:
 - The plan is approved as the whole file reads at the gate. If it reads differently later, the next stage does not begin.
 - A plan that names a path outside the project, or under `.git/`, `.claude/` or `.agent-team/`, is not approved.
 - There is no setting yet that only logs a file outside the list. The strict behaviour is the only one.
-- A ticket with no `plan.md`, or a plan that lists no file in that form, has no list: each role keeps its folders, as before.
+- A ticket with no `plan.md`, or a plan that lists no file in that form, has no list: a role that writes code may then write any project file the other limits allow (see [Who may write what](#who-may-write-what)).
 - A change to `record.md` after the commit is found when the run is accepted, and the run is refused until you allow the file.
 - In the ticket folder the hook lets VISION write only `plan.md` and KAREN only `results.md`. It refuses `record.md` and the index to every role, with a file tool and through a plain shell command.
 - The record lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
@@ -305,10 +305,31 @@ These are the first three steps in [the design note](docs/design/records-folder.
 ## Security model
 
 - **Separate subagents.** Each role has its own tool list. No role has the Agent tool, so none can start another subagent.
-- **A policy hook on every tool call.** It works without the model's cooperation. It refuses file edits outside the role's write paths, secret files, `.claude/` folders and changes to `CLAUDE.md`. It asks you before a shell command in a gated category (network, package install, database, deploy, remote git). Where nobody can answer, it refuses.
+- **A policy hook on every tool call.** It works without the model's cooperation. It refuses a file edit the role may not make (see [Who may write what](#who-may-write-what)), secret files, `.claude/` folders and changes to `CLAUDE.md`. It asks you before a shell command in a gated category (network, package install, database, deploy, remote git). Where nobody can answer, it refuses.
 - **The author never reviews its own work.** E.D.I.T.H. and KAREN cannot change the code they judge. The commit is refused until QA has passed, and on `main` or `master`.
 - **Prompt injection is limited, not prevented.** Roles are told to treat files and tool output as data, which is an instruction. The hook and your host's permission prompt limit what an injected instruction can do.
 - **The hook matches command text.** A command written to hide what it does can bypass it. Turn on the host's sandbox: it limits where a shell command can write. It does not protect files inside your project.
+
+### Who may write what
+
+No role is held to fixed folders such as `backend/` or `src/components/`. A project's layout is its own, and the limits below do not depend on it: they are the same in a plain repository, in an Nx or Turborepo workspace, and in a framework's default layout. This is checked by the automated tests of the hook and the run script, not yet by a live run.
+
+| Limit | What it means | Checked by |
+|---|---|---|
+| The project folder | A write outside the folder Claude Code was opened in is asked about or refused | the hook |
+| The approved file list | After you approve the plan, a role writes only the files the ticket's `plan.md` lists. Each line names the role that writes the file, and the others are refused it | the hook; the run script when a stage ends |
+| Pipeline and container files | CI pipelines, everything under `.github/`, `Dockerfile` and compose files, Terraform, and the usual infrastructure folders are written by DUM-E only, wherever they sit | the hook; the run script |
+| Documents | Each role writes only its own files under `docs/`. A developer cannot change the security report or the design | the hook; the run script |
+| Reviewers | GRIOT, VISION, JOCASTA and E.D.I.T.H. write documents only, never code | the hook; the run script |
+| Never written | `.git/`, `.claude/`, `.agent-team/`, `node_modules/`, secret files, `CLAUDE.md` | the hook |
+
+An ordinary YAML file, such as `openapi.yaml` or a framework's `application.yml`, is not a pipeline file, and a developer may write it.
+
+When backend, frontend and infrastructure work at the same time, each stage owns the files its handoff lists. A changed file that no stage lists stops the run.
+
+A run whose ticket has no `plan.md` has no file list. In such a run a developer role may write any project file that the other limits allow, and you see every change in the diff before the commit. To hold a role to folders, see [Customise the policy](#customise-the-policy).
+
+The pack must be opened in one git repository. A parent folder that holds several repositories is not supported.
 
 [GOVERNANCE.md](GOVERNANCE.md) labels every claim by the strongest control whose tests have a recorded pass, and maps the pack to the OWASP agentic and LLM lists. That mapping is not a certification. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
@@ -359,7 +380,7 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
 
 ### How to customise it
 
-1. In your project's root folder, create `agent-team.policy.json`. This example stops every role changing one folder, forbids package installs, and asks to let the backend engineer write in one more folder:
+1. In your project's root folder, create `agent-team.policy.json`. This example stops every role changing one folder, forbids package installs, and holds the backend engineer to two folders:
 
    ```json
    {
@@ -367,7 +388,7 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
      "note": "Legal texts are changed by people only.",
      "forbiddenPaths": ["backend/legal/**"],
      "levels": { "*": { "package-install": "forbidden" } },
-     "writePaths": { "herbie": { "add": ["apps/expense-api/**"] } }
+     "writePaths": { "herbie": { "remove": ["**"], "add": ["apps/expense-api/**", "libs/shared/**"] } }
    }
    ```
 
@@ -428,9 +449,10 @@ npm test
 
 | Tests | Count | What they run |
 |---|---:|---|
-| `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
-| `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
+| `tests/policy-layers.test.mjs` | 24 | The organisation, project and approval files, against the real hook and run script |
+| `tests/regression/team-pack.test.mjs` | 130 | The hook and the run script, case by case: who may write what, secrets, gates, the changed-file check, the review stage, the commit step |
 | `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
+| `tests/regression/ownership.test.mjs` | 8 | The role an entry of the file list names, the refusal of a list with a wrong role, and stages that work at the same time each owning the files their handoff lists |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/advisory.test.mjs` | 69 | The security fixes: approving and skipping are the user's alone, a change to the run's records or to what git runs at a commit is found, more commands that hide what they run, no run outside the sandbox without the user's word, and the note of the active run |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |

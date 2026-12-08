@@ -72,8 +72,23 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
   const runBase = `.agent-team/runs/${policy.pack}/`;
+  // Where a role may write. The four roles that write code are not held to folders: a project's layout is its own, and a fixed
+  // list of folders fits one layout only. Their limits are the project folder, the paths below, and the approved file list.
+  // The roles that write documents keep their folders under docs/.
+  const outsidePaths = (r, dir = false) => (who.writePaths && !who.writePaths.some((g) => globToRegExp(g).test(r) || (dir && globToRegExp(g).test(`${r}/x`)))
+    ? `${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).` : null);
+  // Some paths belong to named roles, wherever a role's write paths reach: pipeline and container files (a pipeline runs with the
+  // repository's secrets), each role's own documents under docs/, and the pack's records and tool folders, which no role writes.
+  // A path that matches any rule may be written only by a role that a matching rule names.
+  const reserved = (r, dir = false) => {
+    const hit = (policy.reservedPaths || []).filter((x) => x.globs.some((g) => globToRegExp(g).test(r) || (dir && globToRegExp(g).test(`${r}/x`))));
+    if (!hit.length || hit.some((x) => x.roles.includes(caller))) return null;
+    const owners = [...new Set(hit.flatMap((x) => x.roles))];
+    return `${r} is ${hit[0].what}. ${owners.length ? `Only ${owners.join(', ')} writes it` : 'No role writes it'}. Do not write it. Report in your reply what needs to change in it and why.`;
+  };
   // The file list the user approved with the ticket's plan (the run script records it at the gate). While it is in force,
   // a role writes a file only when the list names it or the user allowed it since. A document under docs/ needs no entry.
+  // An entry may name the role it is for; such a file is written by that role only.
   const offList = (r) => {
     const list = state?.approvedFiles;
     if (!list || !Array.isArray(list.files) || !r || r.startsWith('..') || r.startsWith('docs/') || r.startsWith('.agent-team/')) return null;
@@ -81,7 +96,10 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     const hit = list.files.filter((x) => x && typeof x.glob === 'string' && globToRegExp(x.glob).test(r));
     const tail = 'Do not write it. Stop and report the file you need and why; only the user adds a file to the list.';
     if (!hit.length) return `${r} is not in the plan ${list.from}, the file list the user approved for this ticket. ${tail}`;
-    if (hit.every((x) => x.mark === 'read-only')) return `${r} is marked read-only in the plan ${list.from}. ${tail}`;
+    const open = hit.filter((x) => x.mark !== 'read-only');
+    if (!open.length) return `${r} is marked read-only in the plan ${list.from}. ${tail}`;
+    const mine = open.filter((x) => !Array.isArray(x.roles) || !x.roles.length || x.roles.includes(caller));
+    if (!mine.length) return `${r} is given to ${[...new Set(open.flatMap((x) => x.roles))].join(', ')} in the plan ${list.from}, not to ${caller}. Do not write it. Stop and report what you need changed in it and why.`;
     return null;
   };
   const inPack = (abs) => packRoots.some((root) => root.startsWith('/') && (abs === root || abs.startsWith(`${root}/`)));
@@ -142,9 +160,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
       if (policy.handoffs && /\/(inbox|handoffs)\//.test(inside)) return deny('A stage\'s handoff is written by its role into the inbox and copied by the run script, never by the orchestrator. If it is missing or wrong, begin the stage again.');
       if (/\/(approvals|receipts|log|snapshots)\/|\/run\.json$|\/ACTIVE$/.test(inside)) return deny('Approvals, receipts, snapshots and the log are written only by the pack\'s scripts.');
       if (run && !(new RegExp(`^/${run}/(plan\\.md|decisions\\.md|commit-msg\\.md|notes/(skip|flag-[A-Za-z0-9-]+)\\.md)$`).test(inside) || (!policy.handoffs && new RegExp(`^/${run}/handoffs/[A-Za-z0-9-]+\\.json$`).test(inside)))) return deny(MAIN_EDIT);
-    } else if (who.writePaths && !who.writePaths.some((g) => globToRegExp(g).test(r))) {
-      return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
-    } else if (caller !== 'orchestrator' && offList(r)) return deny(offList(r));
+    } else if (outsidePaths(r)) return deny(outsidePaths(r));
+    else if (caller !== 'orchestrator' && (reserved(r) || offList(r))) return deny(reserved(r) || offList(r));
     if (any(policy.secretPaths, ` ${r}`)) cats.add('secret-access');
   } else if (tool === 'Bash') {
     // A shell call may ask the host to run it outside the sandbox. The host ignores that only when the user's settings say so, so the pack refuses it too.
@@ -191,8 +208,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
         if (/[*?[{$~`]/.test(t)) continue;
         const r = rel(t);
         if (!r || r.startsWith('..') || r.startsWith(runBase) || skip.some((re) => re.test(r) || re.test(`${r}/x`))) continue;
-        if (!who.writePaths.some((g) => globToRegExp(g).test(r) || globToRegExp(g).test(`${r}/x`))) return deny(`${r} is outside this role's write paths (${who.writePaths.join(', ') || 'none: the role is read-only'}).`);
-        if (offList(r)) return deny(offList(r));
+        if (outsidePaths(r, true)) return deny(outsidePaths(r, true));
+        if (reserved(r, true) || offList(r)) return deny(reserved(r, true) || offList(r));
       }
     }
     for (const seg of segments(shown)) {

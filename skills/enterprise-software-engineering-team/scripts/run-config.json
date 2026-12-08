@@ -520,27 +520,135 @@
   "neverStore": [],
   "pack": "enterprise-software-engineering-team",
   "replyLimit": 2000,
+  "reservedPaths": [
+    {
+      "globs": [
+        ".github/**",
+        ".gitlab-ci.yml",
+        ".gitlab/ci/**",
+        "**/Jenkinsfile",
+        "**/Jenkinsfile.*",
+        "azure-pipelines.yml",
+        "azure-pipelines.yaml",
+        ".azure-pipelines/**",
+        "bitbucket-pipelines.yml",
+        ".circleci/**",
+        "**/Dockerfile",
+        "**/Dockerfile.*",
+        "**/*.dockerfile",
+        "**/.dockerignore",
+        "**/docker-compose.yml",
+        "**/docker-compose.yaml",
+        "**/docker-compose.*.yml",
+        "**/docker-compose.*.yaml",
+        "**/compose.yml",
+        "**/compose.yaml",
+        "**/*.tf",
+        "**/*.tf.json",
+        "**/*.hcl",
+        "infra/**",
+        "terraform/**",
+        "k8s/**",
+        "kubernetes/**",
+        "helm/**",
+        "charts/**",
+        "deploy/**",
+        "docker/**",
+        ".devcontainer/**",
+        ".husky/**",
+        ".githooks/**"
+      ],
+      "roles": [
+        "dum-e"
+      ],
+      "what": "a pipeline, container, deployment or repository tooling file"
+    },
+    {
+      "globs": [
+        "docs/deployment/**"
+      ],
+      "roles": [
+        "dum-e"
+      ],
+      "what": "a deployment document"
+    },
+    {
+      "globs": [
+        "docs/brd/**",
+        "docs/prd/**"
+      ],
+      "roles": [
+        "griot"
+      ],
+      "what": "a requirements document"
+    },
+    {
+      "globs": [
+        "docs/tdd/**",
+        "docs/lld/**",
+        "docs/changes/*/plan.md",
+        "docs/architecture/**",
+        "docs/adr/**"
+      ],
+      "roles": [
+        "vision"
+      ],
+      "what": "a design document or a ticket's plan"
+    },
+    {
+      "globs": [
+        "docs/database/**"
+      ],
+      "roles": [
+        "jocasta"
+      ],
+      "what": "a database document"
+    },
+    {
+      "globs": [
+        "docs/security/**"
+      ],
+      "roles": [
+        "edith"
+      ],
+      "what": "a security report"
+    },
+    {
+      "globs": [
+        "docs/test/**",
+        "docs/changes/*/results.md"
+      ],
+      "roles": [
+        "karen"
+      ],
+      "what": "a test document or a ticket's results"
+    },
+    {
+      "globs": [
+        "docs/**"
+      ],
+      "roles": [],
+      "what": "under docs/, where each role writes only its own files"
+    },
+    {
+      "globs": [
+        ".agent-team/**",
+        "**/node_modules/**",
+        ".engram/**",
+        ".docs-cache/**",
+        ".vscode/**",
+        ".idea/**"
+      ],
+      "roles": [],
+      "what": "the pack's own record, a tool's cache or an installed package"
+    }
+  ],
   "roleHandoffs": true,
   "roles": {
     "dum-e": {
       "modelStep": 1,
       "writePaths": [
-        "infra/**",
-        "terraform/**",
-        "k8s/**",
-        "helm/**",
-        "deploy/**",
-        "docker/**",
-        ".github/workflows/**",
-        "Jenkinsfile",
-        ".azure-pipelines/**",
-        "azure-pipelines.yml",
-        "Dockerfile",
-        "docker-compose.yml",
-        ".gitignore",
-        ".editorconfig",
-        ".dockerignore",
-        "docs/deployment/**"
+        "**"
       ]
     },
     "edith": {
@@ -552,14 +660,7 @@
     "friday": {
       "modelStep": 1,
       "writePaths": [
-        "frontend/**",
-        "web/**",
-        "client/**",
-        "apps/web/**",
-        "src/app/**",
-        "src/components/**",
-        "src/pages/**",
-        "public/**"
+        "**"
       ]
     },
     "griot": {
@@ -572,17 +673,7 @@
     "herbie": {
       "modelStep": 1,
       "writePaths": [
-        "backend/**",
-        "server/**",
-        "api/**",
-        "apps/api/**",
-        "src/modules/**",
-        "src/api/**",
-        "migrations/**",
-        "prisma/**",
-        "alembic/**",
-        "tests/unit/**",
-        "tests/integration/**"
+        "**"
       ]
     },
     "jocasta": {
@@ -594,13 +685,7 @@
     "karen": {
       "modelStep": 0,
       "writePaths": [
-        "e2e/**",
-        "tests/e2e/**",
-        "playwright/**",
-        "cypress/**",
-        "tests/api/**",
-        "docs/test/**",
-        "docs/changes/*/results.md"
+        "**"
       ]
     },
     "vision": {
