@@ -6,11 +6,6 @@ It is for a developer or a small team who want a second pair of eyes on a change
 
 The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook that checks every tool call, and a run script that records each stage. It is a Claude Code plugin, and this repository is also the marketplace that lists it.
 
-<a id="status"></a>
-
-> [!WARNING]
-> **Status: 0.4.1-pre.1, a pre-release. No run has reached a commit yet.** 5 of the pack's 58 claims about what it controls are below their minimum, so there is no stable version. [GOVERNANCE.md](GOVERNANCE.md) lists each one. See [Measured results](#measured-results) for what has been run.
-
 ## Contents
 
 - [Quick start](#quick-start)
@@ -248,7 +243,7 @@ JARVIS used 69% of the tokens. An earlier run with JARVIS on Opus stopped at QA;
 
 The ones most likely to affect you:
 
-- **No run has reached a commit yet.** This is a preview.
+- **This is a pre-release, and no run has reached a commit yet.** This is version 0.4.1-pre.1. 5 of the pack's 58 claims about what it controls are below their minimum, and [GOVERNANCE.md](GOVERNANCE.md) lists each one. [Measured results](#measured-results) says what has been run.
 - **Write paths are fixed in the pack.** Each role's folders are set when the pack is generated (for example `backend/**`, `frontend/**`). If your project uses a different layout, a role's work fails its path check. A policy file can add a folder to a role that already writes code.
 - **Command matching can be bypassed.** Turn on your host's sandbox. It does not protect files inside your project, the run folder and its records included.
 - **A pass is a model's judgement.** E.D.I.T.H. and KAREN are models. Read the diff yourself before you merge or deploy.
