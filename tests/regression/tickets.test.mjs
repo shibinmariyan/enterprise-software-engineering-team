@@ -336,9 +336,11 @@ test('every role may read the board and a ticket\'s status log; none may write t
   }
 });
 
-// ---- Step 2: features, the ticket's LLD with its Part B, and the ticket named in the commit.
+// ---- Step 2: features, the ticket's folder with the record the run script writes, and the ticket named in the commit.
 
-const lld = (f, name = 'EXP-7.md') => fs.readFileSync(path.join(f.dir, 'docs', 'lld', name), 'utf8');
+const inFolder = (f, name, id = 'EXP-7') => path.join(f.dir, 'docs', 'changes', id, name);
+const record = (f, id = 'EXP-7') => fs.readFileSync(inFolder(f, 'record.md', id), 'utf8');
+const INDEX = 'docs/changes/INDEX.md';
 /** A light run with a ticket, taken to the point where the commit can be made. */
 function readyToCommit(f, ...newArgs) {
   f.must('ticket', 'new', 'EXP-7', ...newArgs, '--title', 'Approval', 'limit');
@@ -374,12 +376,12 @@ test('a feature name is taken only when it is in use; a new one is asked for by 
   assert.match(b, /EXP-8: Receipt on approval/);
 });
 
-test('a feature named in a committed ticket LLD is known on a machine that has no records of it', () => {
+test('a feature named in a committed ticket folder is known on a machine that has no records of it', () => {
   const f = project();
-  f.write('docs/lld/OLD-1.md', 'ticket: OLD-1\ntitle: First approval flow\nfeatures: [approvals]\n\n# OLD-1\n');
+  f.write('docs/changes/OLD-1/plan.md', 'ticket: OLD-1\ntitle: First approval flow\nfeatures: [approvals]\n\n# OLD-1\n');
   f.must('ticket', 'new', 'EXP-7', '--feature', 'approvals', '--title', 'Approval', 'limit');
   const b = f.must('board', '--feature', 'approvals').out;
-  assert.match(b, /OLD-1: First approval flow \(docs\/lld\/OLD-1\.md\)/);
+  assert.match(b, /OLD-1: First approval flow \(docs\/changes\/OLD-1\/\)/);
   assert.match(b, /EXP-7: Approval limit/);
 });
 
@@ -389,108 +391,157 @@ test('a run with a ticket commits only with the line "Ticket: <id>" in the messa
   let r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /must have the line "Ticket: EXP-7"/);
-  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')), 'nothing was written before the refusal');
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'changes')), 'nothing was written before the refusal');
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   r = f.run('commit');
   assert.equal(r.code, 0, r.out);
   assert.match(f.sh('git log -1 --format=%B'), /^Ticket: EXP-7$/m);
 });
 
-test('at the commit the run script writes Part B of the ticket LLD from the receipts, and the file goes into the same commit', () => {
+test('at the commit the run script writes the ticket record from the receipts, and the file goes into the same commit', () => {
   const f = readyToCommit(project(), '--new-feature', 'approvals');
   fs.writeFileSync(path.join(f.runDir, 'plan.md'), '# Plan\n\nAdd a limit to approvals. Stages: test-plan, backend, security-review, qa.\n');
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   f.must('commit');
-  const text = lld(f);
+  const text = record(f);
   assert.match(text, /^ticket: EXP-7\ntitle: Approval limit\nfeatures: \[approvals\]\n/);
-  assert.match(text, /## Part A: the plan\n\nNo design stage wrote this part/);
-  assert.match(text, /> Add a limit to approvals\./, 'the approved plan is kept with the ticket');
-  assert.match(text, /\| test-plan \| karen \| `docs\/test\/EXP-7\.md` \| created \|/);
-  assert.match(text, /\| backend \| herbie \| `backend\/src\/approvals\/limit\.js` \| created \|/);
+  assert.match(text, /The plan: none\. No design stage ran/);
+  assert.match(text, /> Add a limit to approvals\./, 'on the light path the approved plan is kept with the ticket');
+  assert.match(text, /## Stage test-plan \(karen\)[\s\S]*\| `docs\/test\/EXP-7\.md` \| created \|/);
+  assert.match(text, /## Stage backend \(herbie\)[\s\S]*\| `backend\/src\/approvals\/limit\.js` \| created \|/);
   const committed = f.sh('git show --name-only --format= HEAD').split('\n');
-  assert.deepEqual(committed.sort(), ['backend/src/approvals/limit.js', 'docs/lld/EXP-7.md', 'docs/test/EXP-7.md']);
+  assert.deepEqual(committed.sort(), ['backend/src/approvals/limit.js', 'docs/changes/EXP-7/record.md', 'docs/test/EXP-7.md']);
   assert.equal(f.run('accept').code, 0, 'the file the script wrote does not count as changed outside a stage');
 });
 
-test('a change to the ticket LLD after the commit is found when the run is accepted', () => {
+test('a change to the ticket record after the commit is found when the run is accepted', () => {
   const f = readyToCommit(project());
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   f.must('commit');
-  fs.appendFileSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md'), '| later | backend | herbie | `invented.js` | created |\n');
+  fs.appendFileSync(inFolder(f, 'record.md'), '| `invented.js` | created | yes |\n');
   const r = f.run('accept');
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /changed outside any stage: docs\/lld\/EXP-7\.md/);
+  assert.match(r.out, /changed outside any stage: docs\/changes\/EXP-7\/record\.md/);
 });
 
-test('an LLD that a design already wrote keeps its Part A and its name; only Part B is the script\'s', () => {
-  const f = project();
-  const partA = 'ticket: EXP-7\ntitle: Approval limit\nfeatures: []\n\n# EXP-7\n\n## Part A: the plan\n\n- modify `backend/src/approvals/approval.service.js`\n- new `backend/src/approvals/limit.js`\n';
-  f.write('docs/lld/EXP-7-approval-limit.md', partA);
-  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-7"');
-  readyToCommit(f);
+test('the record says what each role reported in its handoff, and links the plan and the results beside it', () => {
+  const f = withList().planned();
+  f.stage('backend').stage('security-review').stage('qa');
+  f.write('docs/changes/EXP-7/results.md', '# EXP-7 results\n');
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   f.must('commit');
-  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')), 'no second LLD file');
-  const text = lld(f, 'EXP-7-approval-limit.md');
-  assert.ok(text.startsWith(partA.trimEnd()), 'Part A is untouched');
-  assert.match(text, /## Part B: change log/);
-  assert.match(text, /\| backend \| herbie \| `backend\/src\/approvals\/limit\.js` \| created \|/);
+  const text = record(f);
+  assert.match(text, /The plan: \[plan\.md\]\(plan\.md\), as the user approved it\./);
+  assert.match(text, /The test results: \[results\.md\]\(results\.md\)\./);
+  assert.doesNotMatch(text, /## The plan the user approved/, 'the plan is beside it, so it is not copied');
+  assert.match(text, /## Stage backend \(herbie\)\n\nEnded [^\n]+\n\n- Summary: /);
+  assert.equal(fs.readFileSync(inFolder(f, 'plan.md'), 'utf8'), PLAN, 'the run script does not touch the approved plan');
 });
 
-test('a plan that holds what looks like a secret stops the commit before the LLD is written', () => {
+test('a handoff that holds what looks like a secret never reaches the record: the stage that wrote it does not end', () => {
+  const f = withList().planned();
+  const value = SECRETS.find(([name]) => name === 'an AWS key')[1];
+  f.must('begin', 'backend');
+  f.hook('herbie', 'Read', { file_path: f.file('backend/package.json') });
+  f.write('backend/src/approvals/limit.js', 'module.exports = { LIMIT: 1000 };\n');
+  f.inbox('backend', { deviations: [`Used ${value} for the upload.`] });
+  const r = f.run('end', 'backend');
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /handoff backend: looks like it contains a secret/);
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  assert.notEqual(f.run('commit').code, 0);
+  assert.ok(!fs.existsSync(inFolder(f, 'record.md')));
+});
+
+test('the index of ticket folders is generated, is not committed, and is built again on request', () => {
+  const f = project();
+  f.write('docs/changes/OLD-1/plan.md', 'ticket: OLD-1\ntitle: First approval flow\nfeatures: [approvals]\n\n# OLD-1\n');
+  f.sh('git add -A && git -c commit.gpgsign=false commit -qm "an earlier ticket"');
+  readyToCommit(f, '--feature', 'approvals');
+  fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
+  f.must('commit');
+  const text = fs.readFileSync(f.file(INDEX), 'utf8');
+  assert.match(text, /\| EXP-7 \| Approval limit \| approvals \| READY_FOR_USER \| – \| – \| \[record\]\(EXP-7\/record\.md\) \|/);
+  assert.match(text, /\| OLD-1 \| First approval flow \| approvals \| not on this machine \| \[plan\]\(OLD-1\/plan\.md\) \| – \| – \|/);
+  assert.ok(!f.sh('git show --name-only --format= HEAD').split('\n').includes(INDEX), 'not in the commit');
+  assert.doesNotMatch(f.sh('git status --porcelain'), /INDEX\.md/, 'and not shown as a file to add');
+  assert.equal(f.run('accept').code, 0, 'the generated index does not count as changed outside a stage');
+  fs.rmSync(f.file(INDEX));
+  assert.match(f.must('board', '--rebuild').out, /The index of ticket folders was built again/);
+  assert.equal(fs.readFileSync(f.file(INDEX), 'utf8').replace('READY_FOR_USER', 'DONE'), text.replace('READY_FOR_USER', 'DONE'));
+});
+
+test('in the ticket folder each file has one writer: the plan is VISION\'s, the results are KAREN\'s, the record and the index are no role\'s', () => {
+  const f = project();
+  f.start().planned().stage('backend').stage('security-review');
+  f.must('begin', 'qa');
+  const w = (role, rel) => f.hook(role, 'Write', { file_path: f.file(rel), content: 'x' }).decision;
+  assert.notEqual(w('karen', 'docs/changes/EXP-7/results.md'), 'deny');
+  assert.notEqual(w('vision', 'docs/changes/EXP-7/plan.md'), 'deny');
+  for (const role of ['karen', 'vision', 'herbie', 'griot']) {
+    assert.equal(w(role, 'docs/changes/EXP-7/record.md'), 'deny', `${role}: record.md`);
+    assert.equal(w(role, INDEX), 'deny', `${role}: the index`);
+    assert.equal(w(role, 'docs/INDEX.md'), 'deny', `${role}: docs/INDEX.md`);
+  }
+  assert.equal(w('karen', 'docs/changes/EXP-7/plan.md'), 'deny');
+  assert.equal(w('vision', 'docs/changes/EXP-7/results.md'), 'deny');
+  assert.equal(w('karen', 'docs/changes/EXP-7-approval-limit.md'), 'deny', 'no loose file beside the folders');
+  assert.equal(f.bash('karen', `echo row >> ${INDEX}`).decision, 'deny');
+  assert.equal(f.bash('karen', 'echo row >> docs/changes/EXP-7/record.md').decision, 'deny');
+});
+
+test('a plan that holds what looks like a secret stops the commit before the record is written', () => {
   const f = readyToCommit(project());
   fs.writeFileSync(path.join(f.runDir, 'plan.md'), `# Plan\n\nUse ${SECRETS.find(([name]) => name === 'an AWS key')[1]} for the upload.\n`);
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /plan\.md holds what looks like a secret/);
-  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld', 'EXP-7.md')));
+  assert.ok(!fs.existsSync(inFolder(f, 'record.md')));
 });
 
-test('a run with no ticket commits as before: no ticket line is asked for and no LLD is written', () => {
+test('a run with no ticket commits as before: no ticket line is asked for and no record is written', () => {
   const f = project();
   f.start().planned().stage('backend').stage('security-review').stage('qa');
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), 'Add the approval limit\n');
   assert.equal(f.run('commit').code, 0);
-  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'lld')));
+  assert.ok(!fs.existsSync(path.join(f.dir, 'docs', 'changes')));
 });
 
-// ---- Step 3: Part A's file list is approved with the gate, and a role then writes only what is on it.
+// ---- Step 3: the plan's file list is approved with the gate, and a role then writes only what is on it.
 
-const PART_A = `ticket: EXP-7
+const PLAN = `ticket: EXP-7
 title: Approval limit
 features: []
 
 # EXP-7: Approval limit
 
-## Part A: the plan
-
-Files that need to change:
+## Files to change
 
 - new: \`backend/src/approvals/limit.js\` (herbie)
 - modify: \`backend/src/approvals/approval.service.js\` (herbie)
 - new: \`backend/tests/**\` (herbie)
 - read-only: \`backend/src/receipts/receipt.controller.js\`
 
-Proposed activities:
+## Activities
 
 1. Add the limit and check it in approve().
 `;
-/** A project whose ticket has an LLD with Part A, taken past the gate: the file list is in force. */
-function withList(partA = PART_A) {
+/** A project whose ticket has a plan with a file list. After `planned()` the list is in force. */
+function withList(plan = PLAN) {
   const f = project();
-  f.write('docs/lld/EXP-7.md', partA);
+  f.write('docs/changes/EXP-7/plan.md', plan);
   f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-7"');
   f.must('ticket', 'new', 'EXP-7', '--title', 'Approval', 'limit');
   return f.start('EXP-7');
 }
 
-test('the file list of Part A comes into force when the gate is approved, and the run script prints it', () => {
+test('the file list of the plan comes into force when the gate is approved, and the run script prints it', () => {
   const f = withList();
   assert.match(f.must('files').out, /No file list is in force/);
   f.planned();
   const out = f.must('files').out;
-  assert.match(out, /from Part A of docs\/lld\/EXP-7\.md, approved by Sam/);
+  assert.match(out, /docs\/changes\/EXP-7\/plan\.md, approved by Sam/);
   assert.match(out, /new: backend\/src\/approvals\/limit\.js/);
   assert.match(out, /read-only: backend\/src\/receipts\/receipt\.controller\.js/);
   assert.match(out, /Planned and not changed by a finished stage yet: backend\/src\/approvals\/limit\.js, backend\/src\/approvals\/approval\.service\.js/);
@@ -505,7 +556,7 @@ test('with the list in force a role writes a listed file and is refused any othe
   assert.notEqual(w('backend/tests/limit.test.js').decision, 'deny', 'covered by a pattern');
   let r = w('backend/src/approvals/extra.js');
   assert.equal(r.decision, 'deny', 'in the role\'s folder, not on the list');
-  assert.match(r.reason, /is not in Part A of docs\/lld\/EXP-7\.md/);
+  assert.match(r.reason, /is not in the plan docs\/changes\/EXP-7\/plan\.md/);
   r = w('backend/src/receipts/receipt.controller.js');
   assert.equal(r.decision, 'deny');
   assert.match(r.reason, /marked read-only/);
@@ -520,7 +571,7 @@ test('a document under docs/ needs no entry in the list', () => {
   assert.notEqual(f.hook('edith', 'Write', { file_path: f.file('docs/security/EXP-7.md'), content: 'x' }).decision, 'deny');
 });
 
-test('before the gate is approved, and in a run whose ticket has no LLD, each role keeps its folders', () => {
+test('before the gate is approved, and in a run whose ticket has no plan file, each role keeps its folders', () => {
   const before = withList();
   before.must('begin', 'test-plan');
   assert.notEqual(before.hook('karen', 'Write', { file_path: before.file('tests/e2e/limit.spec.js'), content: 'x' }).decision, 'deny');
@@ -542,7 +593,7 @@ test('a file changed outside the list by a route the hook does not read fails th
   f.inbox('backend', { changed: ['backend/src/approvals/extra.js', 'backend/src/approvals/limit.js'] });
   const r = f.run('end', 'backend');
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /changed a file that is not in Part A of docs\/lld\/EXP-7\.md, the file list the user approved: backend\/src\/approvals\/extra\.js/);
+  assert.match(r.out, /changed a file that is not in the plan docs\/changes\/EXP-7\/plan\.md, the file list the user approved: backend\/src\/approvals\/extra\.js/);
 });
 
 test('only the user adds a file to the list: the hook refuses `files allow` to the main session and to a role', () => {
@@ -559,7 +610,7 @@ test('only the user adds a file to the list: the hook refuses `files allow` to t
   for (const bad of ['../outside.js', '/etc/passwd', 'backend/**', '.agent-team/records/TRACKER.md']) assert.notEqual(f.run('files', 'allow', bad).code, 0, bad);
 });
 
-test('Part B says for each file whether it was in Part A', () => {
+test('the record says for each file whether it was in the plan', () => {
   const f = withList().planned();
   f.must('files', 'allow', 'backend/src/approvals/extra.js');
   f.must('begin', 'backend');
@@ -571,25 +622,25 @@ test('Part B says for each file whether it was in Part A', () => {
   f.stage('security-review').stage('qa');
   fs.writeFileSync(path.join(f.runDir, 'commit-msg.md'), MESSAGE);
   f.must('commit');
-  const text = lld(f);
-  assert.ok(text.startsWith(PART_A.trimEnd()), 'Part A is as approved');
+  const text = record(f);
+  assert.equal(fs.readFileSync(inFolder(f, 'plan.md'), 'utf8'), PLAN, 'the plan is as approved');
   assert.match(text, /`backend\/src\/approvals\/limit\.js` \| created \| yes \|/);
   assert.match(text, /`backend\/src\/approvals\/extra\.js` \| created \| allowed by the user \|/);
   assert.match(text, /`docs\/test\/EXP-7\.md` \| created \| a document \|/);
   assert.equal(f.run('accept').code, 0);
 });
 
-test('a change to Part A after the approval stops the next stage', () => {
+test('a change to the plan after the approval stops the next stage', () => {
   const f = withList().planned();
-  fs.appendFileSync(f.file('docs/lld/EXP-7.md'), '- new: `backend/src/approvals/extra.js` (herbie)\n');
+  fs.appendFileSync(f.file('docs/changes/EXP-7/plan.md'), '- new: `backend/src/approvals/extra.js` (herbie)\n');
   const r = f.run('begin', 'backend');
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /Part A of docs\/lld\/EXP-7\.md was changed after Sam approved it/);
+  assert.match(r.out, /docs\/changes\/EXP-7\/plan\.md was changed after Sam approved it/);
 });
 
-test('a Part A that lists a path no role may ever write is not approved, and nothing is recorded', () => {
+test('a plan that lists a path no role may ever write is not approved, and nothing is recorded', () => {
   for (const bad of ['../outside.js', '.git/hooks/pre-commit', '.claude/settings.json', '.agent-team/records/TRACKER.md', '/etc/passwd']) {
-    const f = withList(PART_A.replace('- read-only:', `- new: \`${bad}\`\n- read-only:`));
+    const f = withList(PLAN.replace('- read-only:', `- new: \`${bad}\`\n- read-only:`));
     f.must('begin', 'test-plan');
     f.hook('karen', 'Read', { file_path: f.file('backend/package.json') });
     f.write('docs/test/EXP-7.md', '# EXP-7 test plan\n');
@@ -602,19 +653,10 @@ test('a Part A that lists a path no role may ever write is not approved, and not
   }
 });
 
-test('no role writes an index file any more: the one file every ticket changed is out of the write paths', () => {
-  const f = project();
-  f.start().planned().stage('backend').stage('security-review');
-  f.must('begin', 'qa');
-  assert.equal(f.hook('karen', 'Write', { file_path: f.file('docs/INDEX.md'), content: '| EXP-7 |' }).decision, 'deny');
-  assert.equal(f.bash('karen', 'echo row >> docs/INDEX.md').decision, 'deny');
-  assert.notEqual(f.hook('karen', 'Write', { file_path: f.file('docs/changes/EXP-7-approval-limit.md'), content: 'x' }).decision, 'deny', 'the change record is still hers');
-});
-
 test('when a file list is approved, another open ticket that lists the same file is named', () => {
   const f = withList().planned();
   f.must('abort'); // EXP-7 stays open, stopped, with its approved list on record
-  f.write('docs/lld/EXP-8.md', PART_A.replaceAll('EXP-7', 'EXP-8').replace('- new: `backend/tests/**` (herbie)\n', ''));
+  f.write('docs/changes/EXP-8/plan.md', PLAN.replaceAll('EXP-7', 'EXP-8').replace('- new: `backend/tests/**` (herbie)\n', ''));
   f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-8"');
   f.must('ticket', 'new', 'EXP-8', '--title', 'Second', 'limit');
   f.start('EXP-8');
@@ -633,7 +675,7 @@ test('a ticket that is closed, or that lists other files, gives no warning', () 
   const f = withList().planned();
   f.must('abort');
   f.must('ticket', 'close', 'EXP-7');
-  f.write('docs/lld/EXP-8.md', PART_A.replaceAll('EXP-7', 'EXP-8'));
+  f.write('docs/changes/EXP-8/plan.md', PLAN.replaceAll('EXP-7', 'EXP-8'));
   f.sh('git add -A && git -c commit.gpgsign=false commit -qm "design for EXP-8"');
   f.must('ticket', 'new', 'EXP-8', '--title', 'Second', 'limit');
   f.start('EXP-8');
@@ -645,9 +687,9 @@ test('a ticket that is closed, or that lists other files, gives no warning', () 
   assert.doesNotMatch(f.must('approve', 'plan', '--by', 'Sam').out, /Warning/);
 });
 
-test('the check that Part A is as approved applies to the stages after the gate, not to the planning stages done again', () => {
+test('the check that the plan is as approved applies to the stages after the gate, not to the planning stages done again', () => {
   const f = withList().planned();
-  fs.appendFileSync(f.file('docs/lld/EXP-7.md'), '- new: `backend/src/approvals/extra.js` (herbie)\n');
+  fs.appendFileSync(f.file('docs/changes/EXP-7/plan.md'), '- new: `backend/src/approvals/extra.js` (herbie)\n');
   assert.notEqual(f.run('begin', 'backend').code, 0, 'a stage after the gate is stopped');
   const r = f.run('begin', 'test-plan');
   assert.equal(r.code, 0, r.out);

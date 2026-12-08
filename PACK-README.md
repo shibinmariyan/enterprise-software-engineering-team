@@ -107,7 +107,7 @@ No behavioural test results are recorded for this version. Not tested on any hos
 - Only the stages of the `assess` and `build` groups run at the same time. VISION and JOCASTA do not hold a conversation: each round is one stage reading the other's handoff, and a disagreement is one fix cycle.
 - Nothing forces the planning stages to run. JARVIS proposes them and you agree to any left out. Only db-review and db-alignment are brought back by the run script, when a matching file changed.
 - Write paths and the folder names under `docs/` are fixed when the pack is generated. On a project with another layout a role's work fails its path check until the pack is generated again with that project's paths.
-- The change record is written by KAREN at the end of qa and is not security-reviewed. Nothing checks its file list against the commit; Part B of the ticket's LLD is the list the run script measured. The team writes no index file.
+- The change record is written by KAREN at the end of qa and is not security-reviewed. It lists no files: `record.md` in the same ticket folder is the list the run script measured. No role writes an index file.
 - Tickets are kept apart by separate worktrees. The overlap warning between tickets reads local branches only and is an instruction.
 - On a new project no role can run a generator or install packages, so the first run stops for you to install before QA can pass.
 - The pack has standards skills for Node.js, NestJS, Python, frontend, database and infrastructure only. On another stack the roles work from the project's code alone.

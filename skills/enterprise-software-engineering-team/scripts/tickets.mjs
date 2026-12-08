@@ -128,6 +128,7 @@ export function trackerText(project) {
 export function rebuild(project) {
   fs.mkdirSync(recordsDir(project), { recursive: true });
   fs.writeFileSync(trackerFile(project), trackerText(project));
+  writeIndex(project); // the index shows each ticket's status, so it follows the tracker
 }
 
 /** The board: at most 15 lines, for the start of a session. It reads; it writes nothing. */
@@ -164,13 +165,19 @@ export function moveTarget(t, word) {
 }
 export const isFinal = (status) => FINAL.includes(status);
 
-// ---- The ticket's LLD: one committed file for each ticket, with a header, Part A (the plan) and Part B (the change log).
+// ---- The ticket's folder in the project: docs/changes/<ticket-id>/, committed with the code.
+//   plan.md    the role that designs writes it: the files to change and the activities. The user approves it; nothing changes it after.
+//   results.md the role that tests writes it when QA passes.
+//   record.md  this script writes it at the commit, whole, from what each stage was measured to change and from each role's handoff.
+// Each file has one writer. docs/changes/INDEX.md lists the folders; it is generated and is not committed.
 
-const lldDir = (project) => path.join(project, 'docs', 'lld');
-const START = '<!-- part-b:start (written by the run script at the commit; an edit here is overwritten) -->';
-const END = '<!-- part-b:end -->';
+const changesDir = (project) => path.join(project, 'docs', 'changes');
+export const folderOf = (id) => `docs/changes/${id}`;
+export const planOf = (id) => `${folderOf(id)}/plan.md`;
+export const recordOf = (id) => `${folderOf(id)}/record.md`;
+export const INDEX = 'docs/changes/INDEX.md';
 
-/** The header of a ticket LLD: `ticket:`, `title:` and `features: [a, b]` in its first 15 lines. Missing lines give empty values. */
+/** The header of a plan or a record: `ticket:`, `title:` and `features: [a, b]` in its first 15 lines. Missing lines give empty values. */
 export function headerOf(text) {
   const h = { ticket: '', title: '', features: [] };
   for (const line of String(text).split('\n').slice(0, 15)) {
@@ -182,91 +189,105 @@ export function headerOf(text) {
   return h;
 }
 
-/** The LLD file of a ticket, from the project root: the one that exists (`<id>.md`, or `<id>-<short-name>.md`), else `<id>.md`. */
-export function lldOf(project, id) {
-  const dir = lldDir(project), plain = `${id}.md`;
-  const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n === plain || (n.startsWith(`${id}-`) && n.endsWith('.md'))).sort() : [];
-  return `docs/lld/${found.includes(plain) ? plain : found[0] || plain}`;
-}
-
-/** Every ticket LLD in the project that has a header: `{ file, ticket, title, features }`. These files are committed, so every machine sees them. */
-export function lldHeaders(project) {
-  const dir = lldDir(project), out = [];
+/** Every ticket folder in the project: `{ ticket, title, features, plan, results, record }`, a path or '' for each file. These are committed, so every machine sees them. */
+export function folders(project) {
+  const dir = changesDir(project), out = [];
   if (!fs.existsSync(dir)) return out;
   for (const n of fs.readdirSync(dir).sort()) {
-    const f = path.join(dir, n);
-    if (!n.endsWith('.md') || !fs.statSync(f).isFile()) continue;
-    const h = headerOf(fs.readFileSync(f, 'utf8'));
-    if (h.ticket) out.push({ file: `docs/lld/${n}`, ...h });
+    if (!ID.test(n) || !fs.statSync(path.join(dir, n)).isDirectory()) continue;
+    const has = (f) => (fs.existsSync(path.join(dir, n, f)) ? `${folderOf(n)}/${f}` : '');
+    const plan = has('plan.md'), record = has('record.md'), results = has('results.md');
+    if (!plan && !record && !results) continue;
+    // The plan's header comes first; a ticket that took the light path has only the record's.
+    const h = headerOf(plan || record ? fs.readFileSync(path.join(project, plan || record), 'utf8') : '');
+    out.push({ ticket: n, title: h.title, features: h.features, plan, results, record });
   }
   return out;
 }
 
-/** The feature names in use: from the committed ticket LLDs, the feature design files, and this machine's tickets. */
+/** The feature names in use: from the committed ticket folders and from this machine's tickets. */
 export function knownFeatures(project) {
   const names = new Set();
-  for (const h of lldHeaders(project)) h.features.forEach((x) => names.add(x));
-  const dir = path.join(lldDir(project), 'features');
-  if (fs.existsSync(dir)) for (const n of fs.readdirSync(dir)) if (n.endsWith('.md') && FEATURE.test(n.slice(0, -3))) names.add(n.slice(0, -3));
+  for (const h of folders(project)) h.features.forEach((x) => names.add(x));
   for (const t of all(project).tickets) t.features.forEach((x) => names.add(x));
   return [...names].sort();
 }
 
-/** Every ticket that names a feature: from the committed LLDs and from this machine's tickets, one line for each ticket. */
+/** Every ticket that names a feature: from the committed folders and from this machine's tickets, one line for each ticket. */
 export function byFeature(project, name) {
   const rows = new Map();
-  for (const h of lldHeaders(project)) if (h.features.includes(name)) rows.set(h.ticket, `${h.ticket}: ${h.title || 'no title'} (${h.file})`);
-  for (const t of all(project).tickets) if (t.features.includes(name)) rows.set(t.id, `${t.id}: ${t.title} (${t.status}${rows.has(t.id) ? `; ${lldOf(project, t.id)}` : ''})`);
+  for (const h of folders(project)) if (h.features.includes(name)) rows.set(h.ticket, `${h.ticket}: ${h.title || 'no title'} (${folderOf(h.ticket)}/)`);
+  for (const t of all(project).tickets) if (t.features.includes(name)) rows.set(t.id, `${t.id}: ${t.title} (${t.status}${rows.has(t.id) ? `; ${folderOf(t.id)}/` : ''})`);
   return [...rows.keys()].sort().map((k) => rows.get(k));
 }
 
 /**
- * Writes Part B into the ticket's LLD and returns the file's path from the project root.
- * An LLD that exists keeps everything outside Part B. One that does not exist is made, with the header and a Part A that says
- * no design stage wrote one. `rows` are `{ when, stage, role, file, change }`; `facts` are lines shown above the table.
+ * Writes the ticket's record, whole, and returns its path from the project root. Only this script writes that file.
+ * `stages` are `{ id, role, when, files: [{ file, change, listed }], notes: [string] }`; `facts` are lines shown at the top.
  */
-export function writePartB(project, t, rows, facts, planText) {
-  const rel = lldOf(project, t.id), file = path.join(project, rel);
-  const table = rows.length
-    ? `| When (UTC) | Stage | Role | File | Change, against the last commit | In Part A? |\n|---|---|---|---|---|---|\n${rows.map((r) => `| ${[when(r.when), r.stage, r.role, `\`${r.file}\``, r.change, r.listed].map(cell).join(' | ')} |`).join('\n')}`
-    : 'No file was changed.';
-  const part = `${START}\n${facts.map((x) => `- ${x}`).join('\n')}\n\n${table}\n${END}`;
-  let text;
-  if (fs.existsSync(file)) {
-    text = fs.readFileSync(file, 'utf8');
-    const a = text.indexOf(START), b = text.indexOf(END);
-    if (a >= 0 && b > a) text = `${text.slice(0, a)}${part}${text.slice(b + END.length)}`;
-    else text = `${text.replace(/\s*$/, '')}\n\n## Part B: change log\n\n${part}\n`;
-  } else {
-    const plan = planText ? `The plan the user approved, as the orchestrator wrote it:\n\n${planText.trim().split('\n').map((l) => `> ${l}`).join('\n')}` : 'No plan file was found in the run folder.';
-    text = `ticket: ${t.id}\ntitle: ${t.title}\nfeatures: [${t.features.join(', ')}]\n\n# ${t.id}: ${t.title}\n\n## Part A: the plan\n\nNo design stage wrote this part: the task took the light path.\n\n${plan}\n\n## Part B: change log\n\n${part}\n`;
+export function writeRecord(project, t, stages, facts, planText) {
+  const rel = recordOf(t.id), file = path.join(project, rel), hasPlan = fs.existsSync(path.join(project, planOf(t.id)));
+  const out = [`ticket: ${t.id}`, `title: ${t.title}`, `features: [${t.features.join(', ')}]`, '', `# ${t.id}: ${t.title} — what was changed`, '',
+    'Written by the run script at the commit, from what each stage was measured to change and from each role\'s own handoff. Nobody typed the file tables. An edit to this file is overwritten.', '',
+    ...facts.map((x) => `- ${x}`), `- The plan: ${hasPlan ? '[plan.md](plan.md), as the user approved it.' : 'none. No design stage ran: the task took the light path.'}`,
+    `- The test results: ${fs.existsSync(path.join(project, folderOf(t.id), 'results.md')) ? '[results.md](results.md).' : 'no results file was written.'}`, ''];
+  if (!hasPlan && planText) out.push('## The plan the user approved', '', 'As the orchestrator wrote it in the run folder:', '', ...planText.trim().split('\n').map((l) => `> ${l}`), '');
+  for (const s of stages) {
+    out.push(`## Stage ${s.id} (${s.role})`, '', `Ended ${when(s.when) || 'at a time that was not recorded'} UTC.`, '');
+    if (s.notes.length) out.push(...s.notes.map((n) => `- ${n}`), '');
+    out.push(s.files.length ? `| File | Change, against the last commit | In the plan? |\n|---|---|---|\n${s.files.map((r) => `| ${[`\`${r.file}\``, r.change, r.listed].map(cell).join(' | ')} |`).join('\n')}` : 'No file was changed.', '');
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
+  fs.writeFileSync(file, `${out.join('\n').replace(/\n+$/, '')}\n`);
   return rel;
 }
 
-// ---- Part A's file list: what the user approves at the gate, and what a role may then write.
+// A generated file that must stay out of the project's history goes into the repository's own exclude file, which is not committed.
+function excludeFromGit(project, rel) {
+  const info = path.join(project, '.git', 'info'), exclude = path.join(info, 'exclude');
+  try {
+    if (!fs.statSync(path.join(project, '.git')).isDirectory()) return;
+    const have = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+    if (have.split('\n').some((l) => l.trim().replace(/^\//, '') === rel)) return;
+    fs.mkdirSync(info, { recursive: true });
+    fs.writeFileSync(exclude, `${have}${have && !have.endsWith('\n') ? '\n' : ''}${rel}\n`);
+  } catch { /* a worktree or a read-only .git: the file then shows in `git status`, and the commit never stages it */ }
+}
+
+/** The index of the ticket folders, for reading: generated from the folders and from this machine's records, and left out of git. */
+export function writeIndex(project) {
+  const list = folders(project);
+  if (!list.length) return false;
+  const local = new Map(all(project).tickets.map((t) => [t.id, t]));
+  const link = (p, word) => (p ? `[${word}](${p.replace('docs/changes/', '')})` : '–');
+  const rows = list.map((h) => `| ${[h.ticket, h.title, h.features.join(', '), local.get(h.ticket)?.status || 'not on this machine', link(h.plan, 'plan'), link(h.results, 'results'), link(h.record, 'record')].map(cell).join(' | ')} |`);
+  const text = ['# Tickets', '', 'Generated by the run script from the folders beside this file. It is not committed, so it cannot conflict between branches: build it again with `board --rebuild`. Do not edit it.', '',
+    '| Ticket | Title | Features | Status here | Plan | Results | Record |', '|---|---|---|---|---|---|---|', ...rows, ''].join('\n');
+  excludeFromGit(project, INDEX);
+  fs.writeFileSync(path.join(project, INDEX), text);
+  return true;
+}
+
+// ---- The plan's file list: what the user approves at the gate, and what a role may then write.
 
 const MARKS = ['new', 'modify', 'delete', 'read-only'];
 const NEVER_LISTED = ['.git', '.claude', '.claude-plugin', '.agent-team', 'node_modules'];
-/** A path that needs no entry in Part A: a document is each role's own output, and the pack's folder is never a role's. */
+/** A path that needs no entry in the plan: a document is each role's own output, and the pack's folder is never a role's. */
 export const outsideList = (rel) => !rel || rel.startsWith('..') || rel.startsWith('docs/') || rel.startsWith('.agent-team/');
 
 /**
- * The file list of Part A of a ticket's LLD: `{ file, sha, files: [{ mark, glob }], problems }`, or null when the ticket has no LLD.
- * Read from lines of the form "- new: `path`" (also modify, delete, read-only) between the Part A heading and the next heading.
+ * The file list of a ticket's plan: `{ file, sha, files: [{ mark, glob }], problems }`, or null when the ticket has no plan.
+ * Read from lines of the form "- new: `path`" (also modify, delete, read-only) under the heading "## Files to change".
  * A path may be a pattern (`backend/tests/**`). A path that leaves the project, or reaches a folder no role may write, is a problem.
  */
-export function partA(project, id, hash) {
-  const rel = lldOf(project, id), file = path.join(project, rel);
+export function planFiles(project, id, hash) {
+  const rel = planOf(id), file = path.join(project, rel);
   if (!fs.existsSync(file)) return null;
-  const text = fs.readFileSync(file, 'utf8'), lines = text.split('\n'), files = [], problems = [], section = [];
+  const text = fs.readFileSync(file, 'utf8'), lines = text.split('\n'), files = [], problems = [];
   let inside = false;
   for (const line of lines) {
-    if (/^##\s/.test(line)) { inside = /^##\s+Part A\b/i.test(line); continue; }
+    if (/^##\s/.test(line)) { inside = /^##\s+Files to change\b/i.test(line); continue; }
     if (!inside) continue;
-    section.push(line);
     const m = /^\s*[-*]\s*(new|modify|delete|read-only)\s*:\s*`([^`]+)`/i.exec(line);
     if (!m) continue;
     const mark = m[1].toLowerCase(), glob = m[2].trim().replace(/^\.\//, '');
@@ -275,6 +296,6 @@ export function partA(project, id, hash) {
     if (!glob || glob.startsWith('/') || parts.includes('..') || parts.some((p) => NEVER_LISTED.includes(p)) || /[\s\\]/.test(glob)) { problems.push(`\`${glob}\` cannot be approved: it leaves the project, or it reaches a folder no role may write`); continue; }
     files.push({ mark, glob });
   }
-  // The hash is of Part A only: the script itself adds Part B to the same file later.
-  return { file: rel, sha: hash(section.join('\n').trim()), files, problems };
+  // The whole plan is what the user approved: a change anywhere in it is a change to the plan.
+  return { file: rel, sha: hash(text), files, problems };
 }

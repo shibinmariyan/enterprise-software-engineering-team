@@ -968,7 +968,7 @@
     "When a run folder for the ticket exists, read `plan.md` and `decisions.md` and continue from the run script's state. Do not ask again what is recorded. Read those two files again when you resume or the session's history was shortened, not before every stage.",
     "Start a role with a short list of ids, paths and `path:line` references for its stage only, never pasted text, and the run id when there is no ticket id. GRIOT: the request, the ticket id, and the paths of the earlier tickets for the same feature, which `node scripts/run.mjs board --feature <name>` lists. VISION: the PRD path and requirement ids. JOCASTA: the data requirement ids and the design's data section.",
     "Developers get their part of the task list, the contract and their criteria ids. E.D.I.T.H. gets the changed-file list and the design's security section. KAREN gets the criteria ids, the test plan path and the changed-file list.",
-    "Documents are written only when the request needs them: BRD for a business rule or process change; PRD whenever requirements runs; TDD for a new or changed interface, boundary or data flow; LLD whenever design runs; database document for a schema change; test document always (it carries the criteria when there is no PRD). One file for the ticket, `<ticket-id>-<short-name>.md`.",
+    "Documents are written only when the request needs them: BRD for a business rule or process change; PRD whenever requirements runs; TDD for a new or changed interface, boundary or data flow; the ticket's plan `docs/changes/<ticket-id>/plan.md` whenever design runs, and an LLD only when a developer could not build from the TDD and task list alone; database document for a schema change; test document always (it carries the criteria when there is no PRD). One file for the ticket, `<ticket-id>-<short-name>.md`.",
     "Open questions go to VISION first, and data questions to JOCASTA. A role closes a question only by citing a file, a convention or a stated requirement, and it is shown at the plan approval as \"resolved by <role>, evidence <file>\" so the user can overrule it. The rest is shown in one message, each with options and the team's recommendation. At most two rounds for each question inside the team.",
     "Fix cycles: at most 3 in the whole run. Deviation requests are counted separately in `decisions.md`: at most 3 in the whole run, and one reply with several requests counts once. Send each to VISION (JOCASTA for the schema) and back. At either limit, stop and tell the user.",
     "When a review fails, show the findings and send them to the role that wrote the code; every review after the fix runs again. Continue the same role where the host allows it, so it keeps its context.",
@@ -998,7 +998,7 @@
       "Only the stages of the `assess` and `build` groups run at the same time. VISION and JOCASTA do not hold a conversation: each round is one stage reading the other's handoff, and a disagreement is one fix cycle.",
       "Nothing forces the planning stages to run. JARVIS proposes them and you agree to any left out. Only db-review and db-alignment are brought back by the run script, when a matching file changed.",
       "Write paths and the folder names under `docs/` are fixed when the pack is generated. On a project with another layout a role's work fails its path check until the pack is generated again with that project's paths.",
-      "The change record is written by KAREN at the end of qa and is not security-reviewed. Nothing checks its file list against the commit; Part B of the ticket's LLD is the list the run script measured. The team writes no index file.",
+      "The change record is written by KAREN at the end of qa and is not security-reviewed. It lists no files: `record.md` in the same ticket folder is the list the run script measured. No role writes an index file.",
       "Tickets are kept apart by separate worktrees. The overlap warning between tickets reads local branches only and is an instruction.",
       "On a new project no role can run a generator or install packages, so the first run stops for you to install before QA can pass.",
       "The pack has standards skills for Node.js, NestJS, Python, frontend, database and infrastructure only. On another stack the roles work from the project's code alone.",
@@ -3045,7 +3045,7 @@
       ],
       "deliverables": [
         "The project facts in `docs/architecture/project-facts.md` (onboarding).",
-        "The ticket's LLD under `docs/lld/` with its file list, and only the other documents the request needs under `docs/tdd/` and `docs/adr/` (design).",
+        "The ticket's plan `docs/changes/<ticket-id>/plan.md` with its file list, and only the documents the request needs under `docs/tdd/`, `docs/lld/` and `docs/adr/` (design).",
         "A design handoff with the approach, the API contract, the database requirements, the affected areas, the task list, answered and open questions, ADR drafts and risks.",
         "An alignment handoff with a verdict and findings (db-alignment)."
       ],
@@ -3108,7 +3108,7 @@
         "In onboarding, compare the pack's write paths with the real folders and list every folder no role covers and every role path that does not exist; compare the stacks you found with `skills-lock.json` and list each recommended outside skill that is missing. Install nothing.",
         "Say plainly in the block where the code is tangled (very large files, no types, no tests) or has no good example: work there is slower and less reliable.",
         "Design: the approach, the API contract between frontend and backend, and the integration points. Write a short design when the change repeats a pattern the project already has, and name that pattern.",
-        "Write a TDD under `docs/tdd/` only when the change adds or changes an interface, a component boundary or a data flow, and always the ticket's LLD, `docs/lld/<ticket-id>-<short-name>.md`: its three header lines and Part A, which is the list of files that need to change and the proposed activities. Keep it to that list when a developer can build from the TDD and task list alone, and add detail only when they could not. The user approves the file list with the plan, and after that a role is refused any file that is not on it, so a missing file stops the work. One file for the ticket. No other document the request does not need.",
+        "Write a TDD under `docs/tdd/` only when the change adds or changes an interface, a component boundary or a data flow, and an LLD under `docs/lld/` only when a developer could not build from the TDD and task list alone. Always write the ticket's plan, `docs/changes/<ticket-id>/plan.md`: its three header lines, then `## Files to change` and `## Activities`. The user approves that file list with the plan gate, and after that a role is refused any file that is not on it, so a missing file stops the work; change nothing in `plan.md` after it is approved. One file of each kind for the ticket. No other document the request does not need.",
         "State the database requirements that follow from the request: what data, which components read and write it, volume and growth, consistency and availability needs. State requirements, not tables.",
         "List the affected areas: every file, class, endpoint and screen the change touches, and the indirect ones such as callers of a changed method. Reuse GRIOT's verified references and spot-check two or three.",
         "Write the task list for each developer: ordered tasks, each with the files to change or create, what it does, the acceptance criteria it serves, the existing code to copy the pattern from as `path:line`, and the tests it needs. What the developers share (the contract) comes first. It must leave no design choice to a developer.",
@@ -3136,6 +3136,7 @@
       "writePaths": [
         "docs/tdd/**",
         "docs/lld/**",
+        "docs/changes/*/plan.md",
         "docs/architecture/**",
         "docs/adr/**"
       ]
@@ -3490,13 +3491,13 @@
         "The test plan under `docs/test/` when needed, and a test-plan handoff with the baseline (test-plan).",
         "Automation tests inside your write paths.",
         "A QA handoff with a verdict, the three lists of criteria, every defect and the path of the change record (qa).",
-        "On pass, the change record under `docs/changes/`."
+        "On pass, the results file `docs/changes/<ticket-id>/results.md`."
       ],
       "description": "Writes the test plan at the test-plan stage and gives the QA verdict at the qa stage of a run. Changes no application code. Use only when started by JARVIS in a run.",
       "doneCriteria": [
         "Every acceptance criterion has exactly one of the three states, with its evidence.",
         "Every defect has reproduction steps and a responsible role.",
-        "On pass, the change record exists."
+        "On pass, the results file exists."
       ],
       "escalation": [
         "An acceptance criterion cannot be tested as written.",
@@ -3539,7 +3540,7 @@
         "For stage qa: read the test-plan, developer and security-review handoffs, write the automation tests, run the test commands yourself, give each acceptance criterion its state, then reply with the qa handoff.",
         "Run automation tests only when the tool and its browsers are already installed and the application starts without a database or network the user has not approved. Otherwise write them and report them as not run, with the command.",
         "Give verdict fail while any security finding is unresolved, any criterion failed or any criterion is not run.",
-        "On pass only, write the change record.",
+        "On pass only, write the results file.",
         "End your reply's notVerified field with what you could not check, or `none`. Say \"done\", \"passes\" or \"reviewed\" only with the command you ran in this stage and its result.",
         "For a test you may start the project's own application bound to `127.0.0.1`, and you must stop it when the test ends. Connecting to a database, or to any service the test did not start, needs the user's approval as before.",
         "Check an endpoint through the project's own test runner, in a test that starts the application and calls it. Never call it from the shell with a command-line client: the hook asks the user before such a command, and refuses it where nobody can answer.",
@@ -3553,7 +3554,7 @@
         "Give every acceptance criterion one of three states, never merged: verified (a test ran against the real thing it depends on and passed); verified against a mock (it ran and passed with the database, network or another service replaced; name what was mocked); not run (the test exists and did not run; give the command).",
         "Verdict pass needs no failed criterion and no criterion not run. Show the three counts separately, with the list of mocked criteria and the command the user runs to verify them for real.",
         "Report each defect with steps to reproduce, expected and actual result, and the responsible role.",
-        "On pass, write the change record `docs/changes/<ticket-id>-<short-name>.md` (what changed and why, files, requirement ids, tests and their states, database changes and whether any ran, decisions and deviations, what was not done, not run and not verified) Write none on fail. Add no row to an index file: the ticket's LLD names its features, and that is how a later ticket finds this one.",
+        "On pass, write the results `docs/changes/<ticket-id>/results.md` (what changed and why, requirement ids, tests and their states, database changes and whether any ran, decisions and deviations, what was not done, not run and not verified). List no files in it: the run script writes `record.md` in the same folder at the commit, with the files each stage was measured to change. Write none on fail, no index file, and nothing else in that folder.",
         "Validate fixes: run again only the tests related to the fixed files, then the full suite once before the final verdict."
       ],
       "reviewsRoles": [
@@ -3581,7 +3582,7 @@
         "cypress/**",
         "tests/api/**",
         "docs/test/**",
-        "docs/changes/**"
+        "docs/changes/*/results.md"
       ]
     },
     {
@@ -4063,13 +4064,13 @@
       "description": "Format rules for the documents this team writes under docs/: file names, the abstract, length, source markers and the change record. Use when writing or changing any document under docs/.",
       "id": "team-documents",
       "procedure": [
-        "File name: `<ticket-id>-<short-name>.md` in lower case, the same in every folder. A request with no ticket id uses the run id the orchestrator gave you. A project that keeps its documents elsewhere: do not start a second set of folders; report it.",
+        "File name: `<ticket-id>-<short-name>.md` in lower case, the same in every folder; the ticket's own folder `docs/changes/<ticket-id>/` is the exception, see rule 5. A request with no ticket id uses the run id the orchestrator gave you. A project that keeps its documents elsewhere: do not start a second set of folders; report it.",
         "Start with an Abstract of at most 80 words: what, why, up to three key points, top risks, what is needed from the user. Requirements about one page for each feature; a design about two pages; a report half a page, results first.",
         "Write only the document your stage was asked for. No empty or filler file to complete a set. No secret, real customer data or pasted code in any document.",
         "Mark each statement of fact `[Verified: <file:line or id>]`, `[Partial: <file:line>, what is unconfirmed]`, `[Inferred: <from what>]`, `[Assumption: <reason>]`, `[Unknown]` or `[Contradiction: <source> against <source>]`. An assumption, an unknown or a contradiction is also an open question.",
-        "Change record, about half a page, in this order: abstract; ticket id, kind, size, branch, date; requirement ids added, changed or removed; files changed by role, from the handoffs and checked against `git status`; database: migrations added and whether any was run; decisions and deviations with their paths.",
-        "Change record, continued: tests (commands, result summaries, criteria covered by automation, by manual steps, by neither); review results (security verdict and open low findings, QA verdict); not done, not run, not verified; follow-up requests.",
-        "No index file. Add no row to `docs/INDEX.md` and make no such file: a file that every ticket changes conflicts when two branches merge. A project that already has one keeps it as an archive. A ticket is found by the features in the header of its LLD.",
+        "Each ticket has one folder, `docs/changes/<ticket-id>/`, with three files, each written by one writer. `plan.md`: the role that designs, before the work. `results.md`: the role that tests, when QA passes. `record.md`: the run script, at the commit. Write only your own file there, and never `record.md` or an index.",
+        "`results.md`, about half a page, results first: abstract; ticket id, kind, size, branch, date; requirement ids added, changed or removed; database: migrations added and whether any was run; decisions and deviations with their paths; tests (commands, result summaries, criteria covered by automation, by manual steps, by neither); review results (security verdict and open low findings, QA verdict); not done, not run, not verified; follow-up requests. List no files: `record.md` holds the files each stage was measured to change.",
+        "No index written by a role. `docs/changes/INDEX.md` is made by the run script and is not committed; add no row to it, and none to `docs/INDEX.md`. A ticket is found by the features in the header of its plan.",
         "Keep no status of work in progress in the project, and no record for each source file; `docs/changes/` and `git log` answer which ticket touched a file."
       ],
       "source": "generated",

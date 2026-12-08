@@ -600,7 +600,7 @@
         "cypress/**",
         "tests/api/**",
         "docs/test/**",
-        "docs/changes/**"
+        "docs/changes/*/results.md"
       ]
     },
     "vision": {
@@ -608,6 +608,7 @@
       "writePaths": [
         "docs/tdd/**",
         "docs/lld/**",
+        "docs/changes/*/plan.md",
         "docs/architecture/**",
         "docs/adr/**"
       ]

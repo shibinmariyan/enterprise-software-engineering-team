@@ -136,13 +136,13 @@ The pack has standards skills for those stacks only. On another stack the roles 
 |---|---|---|
 | JARVIS | Orchestrator: runs the stages, records approvals, has the run script commit | the run's `plan.md` and `decisions.md`. The commit is made by the run script after QA passes. During a run the hook refuses its other file edits and limits its shell to a short list |
 | GRIOT | Business analyst: requirements and acceptance criteria | `docs/brd/`, `docs/prd/` |
-| VISION | Technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/architecture/`, `docs/tdd/`, `docs/lld/`, `docs/adr/` |
+| VISION | Technical architect: project context, design, API contract, ADR drafts, database alignment check | `docs/architecture/`, `docs/tdd/`, `docs/lld/`, `docs/adr/`, `docs/changes/<ticket-id>/plan.md` |
 | JOCASTA | Database architect: assessment, schema and migration design, database review | `docs/database/` |
 | H.E.R.B.I.E. | Backend engineer | backend, migration and test folders |
 | FRIDAY | Frontend engineer | frontend folders |
 | D.U.M.-E | DevOps and cloud architect; writes infrastructure and pipeline files and applies nothing | infrastructure and pipeline folders |
 | E.D.I.T.H. | DevSecOps reviewer; does not change code | `docs/security/` |
-| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/` |
+| KAREN | QA engineer; does not change application code | her own end-to-end and API test folders, `docs/test/`, `docs/changes/<ticket-id>/results.md` |
 
 - **Roles that write code never review it.** E.D.I.T.H. checks each change against the ten OWASP Top 10:2025 categories, reports a finding with severity, file and line, and blocks a pass on any critical, high or medium finding.
 - **Each role runs on a model level, not a named model.** Design and review roles run on JARVIS's own tier, never above Opus. Build roles run one tier lower, never below Sonnet. During a run the hook refuses a role started on any other tier.
@@ -243,10 +243,11 @@ The team keeps a record of each task as a ticket, so that a later session can se
 - **`TRACKER.md` is generated** from the status logs after every change. An edit to it is overwritten, and `board --rebuild` writes it again if it is lost.
 - **`board`** prints at most 15 lines: what waits for your approval, what waits for you, what is blocked or sent back, what is in progress and with which role, and what was finished in the last 7 days. It writes nothing.
 - **By hand** a ticket moves only to `WAITING_FOR_USER` or `BLOCKED`, and back with `RESUME`.
-- **Features.** A ticket may name the features it works on (`checkout`, `user-login`). A name is taken only when it is already in use, so `checkout` and `check-out` do not split one history; a new feature is asked for with `--new-feature`. `board --feature <name>` lists every ticket that named it, from the committed ticket LLDs and this machine's records.
-- **The ticket's LLD and its change log.** At the commit the run script writes Part B of `docs/lld/<ticket-id>.md`: each stage, its role, each file it changed and how, taken from what the script measured. Nobody types that table. The file goes into the same commit as the code. On the light path, where no design stage ran, the script makes the file and puts the plan you approved in Part A.
-- **The approved file list.** When the ticket's LLD has a Part A that lists files (`- new: \`path\``, also `modify`, `delete`, `read-only`; a path may be a pattern), approving the plan gate approves that list. From then on a role writes a file only if the list names it. A document under `docs/` needs no entry. Part B then says for each changed file whether it was in Part A.
-- **The ticket in the commit.** A run with a ticket commits only when the message has the line `Ticket: <ticket-id>`, so `git log -- <file>` leads from any file to its ticket.
+- **Features.** A ticket may name the features it works on (`checkout`, `user-login`). A name is taken only when it is already in use, so `checkout` and `check-out` do not split one history; a new feature is asked for with `--new-feature`. `board --feature <name>` lists every ticket that named it, from the committed ticket folders and this machine's records.
+- **One folder for each ticket, `docs/changes/<ticket-id>/`.** It holds up to three files, and each has one writer. `plan.md`: VISION writes it at the design stage, with the files to change and the activities; you approve it with the plan gate, and it is not changed after that. `results.md`: KAREN writes it when QA passes. `record.md`: the run script writes it at the commit, with each stage, its role, what the role reported in its handoff, and each file it changed and how, taken from what the script measured. Nobody types that table. All three go into the commit with the code. On the light path, where no design stage ran, there is no `plan.md` and the record quotes the plan you approved.
+- **`docs/changes/INDEX.md` is generated** by the run script: one row for each ticket folder, with its title, its features, its status on this machine and links to the three files. It is not committed (the script adds it to `.git/info/exclude`), because a committed file that every ticket changes conflicts when two branches merge. `board --rebuild` writes it again.
+- **The approved file list.** When `plan.md` lists files under `## Files to change` (`- new: \`path\``, also `modify`, `delete`, `read-only`; a path may be a pattern), approving the plan gate approves that list. From then on a role writes a file only if the list names it. A document under `docs/` needs no entry. The record then says for each changed file whether it was in the plan.
+- **The ticket in the commit.** A run with a ticket commits only when the message has the line `Ticket: <ticket-id>`, so `git log -- <file>` leads from any file to its ticket and its folder.
 - **The board is the team's own.** JARVIS reads it at the start of a task and gives each role the ticket id. Every role may read the tracker and a ticket's status log; only the run script writes them.
 
 | Command | What it does |
@@ -259,7 +260,7 @@ The team keeps a record of each task as a ticket, so that a later session can se
 | `ticket close <id>` | Closes a ticket that is `DONE`, `ABORTED` or `NEW`. The status log and the runs are kept |
 | `files` | Prints the approved file list of the run, and what is planned and not changed yet |
 | `files allow <file> [<file> ...]` | Adds one file to the list for this run. Yours alone, in a terminal |
-| `board [--rebuild]` | Prints the board, or writes the tracker again |
+| `board [--rebuild]` | Prints the board, or writes the tracker and the index of ticket folders again |
 | `board --feature <name>` | Lists the tickets that name a feature |
 
 ### Ticket ids from Jira, ClickUp, Zoho Sprints and other systems
@@ -286,15 +287,16 @@ What is checked, and how far:
 - With a file list in force, a role's write to a file that is not on it is refused by the hook, with a file tool and through a plain shell command. A write hidden in a script is not read by the hook; the run script finds the file when the stage ends, and the stage fails. That second case is detected, not prevented.
 - When a list is approved, the run script warns if another open ticket on this machine lists the same file. It warns; it does not refuse.
 - Only you add a file to the list. The hook refuses `files allow` to JARVIS and to every role.
-- Part A is approved as it reads at the gate. If it reads differently later, the next stage does not begin.
-- A Part A that names a path outside the project, or under `.git/`, `.claude/` or `.agent-team/`, is not approved.
+- The plan is approved as the whole file reads at the gate. If it reads differently later, the next stage does not begin.
+- A plan that names a path outside the project, or under `.git/`, `.claude/` or `.agent-team/`, is not approved.
 - There is no setting yet that only logs a file outside the list. The strict behaviour is the only one.
-- A ticket with no LLD, or an LLD whose Part A lists no file in that form, has no list: each role keeps its folders, as before.
-- A change to the ticket's LLD after the commit is found when the run is accepted, and the run is refused until you allow the file. A change made before the commit, outside Part B, is the role's own and is checked like any file it writes.
-- Part B lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
-- A run started without `--ticket` works as before: no records folder, no ticket line, no LLD written by the script.
+- A ticket with no `plan.md`, or a plan that lists no file in that form, has no list: each role keeps its folders, as before.
+- A change to `record.md` after the commit is found when the run is accepted, and the run is refused until you allow the file.
+- In the ticket folder the hook lets VISION write only `plan.md` and KAREN only `results.md`. It refuses `record.md` and the index to every role, with a file tool and through a plain shell command.
+- The record lists what the run script measured. A file changed by a route the changed-file check does not see is not in it.
+- A run started without `--ticket` works as before: no records folder, no ticket line, no record written by the script.
 
-These are the first three steps in [the design note](docs/design/records-folder.md). Left out on purpose, with the reason in [LIMITATIONS.md](LIMITATIONS.md): a claims file shared across worktrees (the warning above covers one machine, and git reports the rest at merge); a setting that only logs a file outside the list (`files allow` is the way to add a file); and a BRD for each feature (the features in each LLD's header already find past work). No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the LLD. The team no longer writes `docs/INDEX.md`, the one file every ticket changed: a past ticket is found by the features in its LLD. The index `docs/INDEX.md` that KAREN keeps is unchanged, and two branches that both add a row to it can still conflict on merge.
+These are the first three steps in [the design note](docs/design/records-folder.md). Left out on purpose, with the reason in [LIMITATIONS.md](LIMITATIONS.md): a claims file shared across worktrees (the warning above covers one machine, and git reports the rest at merge); a setting that only logs a file outside the list (`files allow` is the way to add a file); and a BRD for each feature (the features in each plan's header already find past work). No separate design gate was added: the plan gate comes after the design stage, and its approval already covers the ticket's plan. No role writes an index file: `docs/INDEX.md`, the one committed file every ticket changed, is gone, and the index under `docs/changes/` is generated and stays out of git.
 
 ## Security model
 
@@ -393,7 +395,7 @@ These are the results for this version, 0.4.0-pre.2.
 |---|---|
 | Live run on a real request | not made yet for this version |
 | Token use | not measured yet for this version |
-| Automated tests of the hook and the run script (`npm test`) | 210 of 210 pass |
+| Automated tests of the hook and the run script (`npm test`) | 212 of 212 pass |
 | Claims below their minimum in `GOVERNANCE.md` | 5 of 58 |
 
 [RESULTS.md](RESULTS.md) keeps the results of each version, including the live runs made on earlier versions.
@@ -423,7 +425,7 @@ npm test
 |---|---:|---|
 | `tests/policy-layers.test.mjs` | 22 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 128 | The hook and the run script, case by case: write paths, secrets, gates, the changed-file check, the review stage, the commit step |
-| `tests/regression/tickets.test.mjs` | 42 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, Part B of the ticket's LLD, and the approved file list of Part A |
+| `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
 

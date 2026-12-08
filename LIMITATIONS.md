@@ -18,17 +18,19 @@ This is a pre-release, and no run has reached a commit yet. [README.md](README.m
 
 - **A ticket here is a local record, not a ticket in your ticketing system.** The pack connects to no ticketing system and writes nothing to one. JARVIS can read a ticket only through a connector you set up yourself, and only before a run starts without asking you.
 - **Text from a ticket is untrusted.** Anyone who can write on your board can put instructions in a ticket. JARVIS is told to treat that text as data and to show you what it read. That is an instruction, not a check.
-- **The records are local and have no backup.** `.agent-team/records/` is left out of git with the run folder. Another machine starts with an empty board. The ticket LLDs under `docs/lld/` are committed, so finished work can still be found by feature.
+- **The records are local and have no backup.** `.agent-team/records/` is left out of git with the run folder. Another machine starts with an empty board. The ticket folders under `docs/changes/` are committed, so finished work can still be found by feature.
 - **A ticket id is checked against nothing.** It is a label. Two people who make the same id on two machines get two unrelated records.
-- **The file list is only as complete as Part A.** If VISION leaves out a file a developer needs, the developer's write is refused and you must allow the file from a terminal. Expect this in the first runs on a project.
+- **The file list is only as complete as the plan.** If VISION leaves out a file a developer needs, the developer's write is refused and you must allow the file from a terminal. Expect this in the first runs on a project.
 - **The file list is strict, with no softer setting yet.** There is no option that only logs a file outside the list.
 - **A hidden write is found late.** The hook reads a file tool call and a plain shell write. A write made by a script the role runs is found only when the stage ends, and the stage then fails. Detected, not prevented.
-- **A ticket with no LLD has no file list.** On the light path each role keeps its folders, as before.
-- **Part B lists what the run script measured.** A file changed by a route the changed-file check does not see is not in it.
-- **The team writes no index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
+- **A ticket with no `plan.md` has no file list.** On the light path each role keeps its folders, as before.
+- **The record lists what the run script measured.** A file changed by a route the changed-file check does not see is not in it. The notes under each stage are what the role itself reported in its handoff; the script copies them and does not check that they are true.
+- **The index of ticket folders is local.** `docs/changes/INDEX.md` is generated and not committed, so it is not on a fresh clone until a ticket changes status there or you run `board --rebuild`. Its status column is this machine's; a ticket worked on elsewhere shows as "not on this machine". It is left out of git through `.git/info/exclude`; where that file cannot be written, the index shows as an untracked file, and the commit still does not stage it.
+- **An older project keeps its flat change records.** A file such as `docs/changes/EXP-7-approval-limit.md` from an earlier version is not moved into a folder and is not in the index.
+- **No role writes an index file.** A project that used an earlier version keeps its `docs/INDEX.md` as an archive; nobody adds to it.
 - **Two tickets that change the same file are warned about, not stopped.** When a file list is approved, the run script names any other open ticket on this machine whose approved list has the same entry. It compares entries as written, so a pattern in one ticket and a file under it in another are not matched, and it does not see a ticket on another machine or in another worktree. Git reports the conflict when the second branch merges.
 - **Nothing verifies who approved the file list.** It is approved with the plan gate, and that approval is a command JARVIS can also run. This is the gap already listed for approvals in `GOVERNANCE.md` (ASI03.e); the file list inherits it.
-- **A design stage always writes the ticket's LLD.** That is what puts a file list in force. On the light path, where the design stage is left out, there is no list.
+- **A design stage always writes the ticket's plan.** That is what puts a file list in force. On the light path, where the design stage is left out, there is no list.
 - **None of this has been through a live run.** It is shown by the automated tests only.
 
 ## How a run behaves

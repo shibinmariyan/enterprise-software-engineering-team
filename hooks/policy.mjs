@@ -71,7 +71,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
   const runBase = `.agent-team/runs/${policy.pack}/`;
-  // The file list the user approved with Part A of the ticket's LLD (the run script records it at the gate). While it is in force,
+  // The file list the user approved with the ticket's plan (the run script records it at the gate). While it is in force,
   // a role writes a file only when the list names it or the user allowed it since. A document under docs/ needs no entry.
   const offList = (r) => {
     const list = state?.approvedFiles;
@@ -79,8 +79,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     if (Array.isArray(list.allowed) && list.allowed.includes(r)) return null;
     const hit = list.files.filter((x) => x && typeof x.glob === 'string' && globToRegExp(x.glob).test(r));
     const tail = 'Do not write it. Stop and report the file you need and why; only the user adds a file to the list.';
-    if (!hit.length) return `${r} is not in Part A of ${list.from}, the file list the user approved for this ticket. ${tail}`;
-    if (hit.every((x) => x.mark === 'read-only')) return `${r} is marked read-only in Part A of ${list.from}. ${tail}`;
+    if (!hit.length) return `${r} is not in the plan ${list.from}, the file list the user approved for this ticket. ${tail}`;
+    if (hit.every((x) => x.mark === 'read-only')) return `${r} is marked read-only in the plan ${list.from}. ${tail}`;
     return null;
   };
   const inPack = (abs) => packRoots.some((root) => root.startsWith('/') && (abs === root || abs.startsWith(`${root}/`)));
