@@ -43,13 +43,63 @@ claude plugin marketplace add shibinmariyan/enterprise-software-engineering-team
 claude plugin install enterprise-software-engineering-team@enterprise-software-engineering-team
 ```
 
-Then ask for the job in plain words, in a Claude Code session in your project:
+Then open a Claude Code session in your project and ask for the job in plain words, starting with `Use enterprise-software-engineering-team:`. You talk only to JARVIS.
+
+### In an existing project
+
+The project must be a git repository with at least one commit. On the first run in a project JARVIS starts with onboarding: VISION reads the code and writes the project facts to `docs/architecture/project-facts.md`, JARVIS shows them to you, and your request starts after you have read them.
+
+A new feature:
 
 ```text
-Use enterprise-software-engineering-team: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1.
+Use enterprise-software-engineering-team: add an "export to CSV" button to the orders list in frontend/, with a new GET /orders/export endpoint in backend/ that respects the current date filter. A user with the "viewer" role must not see the button. Ticket MT-214. I am Sam. This is the first run in this project.
 ```
 
-JARVIS sizes the request, shows its reason, and asks you before it leaves any optional stage out. On a first run in a project it starts with onboarding.
+A bug fix:
+
+```text
+Use enterprise-software-engineering-team: bug. The order total is wrong when an order has items in two currencies. Steps: open order 1042 on the test data, which has one EUR item and one USD item. Expected: the total is shown per currency. Actual: the two amounts are added together. Ticket MT-231. I am Sam.
+```
+
+### In a new project
+
+Create the folder, run `git init`, and make the first commit yourself (an empty README is enough). JARVIS stops if there is no repository or no commit.
+
+```text
+Use enterprise-software-engineering-team: new project. An internal expense-claims service. Employees submit a claim with receipts, a manager approves or rejects it, and finance exports approved claims each month. About 200 users, sign-in through the company's existing single sign-on. We prefer NestJS and PostgreSQL, and it will run on AWS. Ticket EXP-1. I am Sam.
+```
+
+A new project behaves differently from an existing one:
+
+- **It is always sized complex,** so every planning stage is proposed.
+- **The stack is proposed, not assumed.** VISION writes it as decision record drafts for you to accept or change.
+- **No role runs a project generator or installs a package.** After the build stage JARVIS asks you to install the dependencies yourself. Tests that could not run before that are reported as not run.
+
+### What JARVIS expects from you
+
+| What | Needed? | Example |
+|---|---|---|
+| The request, in plain words: what should exist or change, and for whom | always | "add an export to CSV button to the orders list" |
+| The kind of work, if it is not obvious | when JARVIS cannot tell, it asks | "bug", "new project", "change request" |
+| Where it belongs in the project | helps; JARVIS marks its own guess as likely | "in frontend/ and backend/" |
+| A ticket id | optional. It names the branch and the ticket record. Without one the run script makes an id from the date and the title (see [Tickets and the board](#tickets-and-the-board)) | `MT-214` |
+| Your name | recommended. It is recorded with each approval and each stage you agree to leave out | "I am Sam" |
+| A branch to stay on | optional. Otherwise JARVIS creates one, such as `feature/MT-214-orders-export` or `bugfix/MT-231-order-total` | "stay on feature/orders" |
+| Whether this is the first run in the project | helps; JARVIS also checks for the project facts file | "this is the first run in this project" |
+
+What else is needed depends on the kind of work:
+
+| Kind of work | What JARVIS needs |
+|---|---|
+| New feature | what "done" looks like, so acceptance criteria can be written |
+| Modification or revamp | the current behaviour |
+| Change request | which requirement changes, and the earlier decision |
+| Bug fix | steps to reproduce, the expected result and the actual result |
+| Technical task | the reason, and how success is checked |
+
+Before it starts, JARVIS restates the request and shows you the kind of work and the size with its reasons, whether it sees an existing or a new project, the areas it expects to touch, and what the request does not say. It asks when it cannot tell. A request that mixes two kinds, such as a bug fix plus a new field, is split, and JARVIS asks whether to run it as one request or two.
+
+**Do not give it:** a password, a key, a connection string or real customer data. Give the name of a setting, not its value, and describe data with made-up examples.
 
 Two things to know before you install:
 
