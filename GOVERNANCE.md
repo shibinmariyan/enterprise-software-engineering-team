@@ -348,7 +348,7 @@ It says where each behaviour lives, not how strong it is. The strength of each c
 
 1. **Hook, a pattern check:** during a run the main session's Write, Edit and NotebookEdit are refused, except `plan.md` and `decisions.md` in the run folder.
 2. **Hook, a pattern check:** during a run the main session's shell is a short list: the run script as one plain command, the git commands the stages name, and commands that read. A redirect into a file is refused.
-3. **Run script, the control:** every file is hashed at each stage end. A file a role changed and did not list in its handoff's `changed` field fails that stage. A file changed outside every stage blocks acceptance and is named. Only the user can allow such a file, with `accept --allow <file>` in a terminal; the hook refuses that option to the team, and the closing summary and `usage.json` list every file allowed.
+3. **Run script, the control:** every file is hashed at each stage end. A file the script may not read, such as an empty mode-000 placeholder the host's sandbox makes, is not opened: it is compared by its mode and size only, and the run warns once with its name. Its modification time is not compared, because the sandbox makes these placeholders again for each command. A file a role changed and did not list in its handoff's `changed` field fails that stage. A file changed outside every stage blocks acceptance and is named. Only the user can allow such a file, with `accept --allow <file>` in a terminal; the hook refuses that option to the team, and the closing summary and `usage.json` list every file allowed.
 
 Layers 1 and 2 match text and can be bypassed. Layer 3 does not depend on how the change was made. It detects; it does not prevent.
 

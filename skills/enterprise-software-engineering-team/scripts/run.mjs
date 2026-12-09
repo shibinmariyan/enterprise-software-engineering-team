@@ -38,8 +38,10 @@ const IGNORED_NAMED = new Set(FOLDERS.filter((g) => g.startsWith('**/')).map((g)
 
 const fail = (msg, code = 1) => { console.error(msg); process.exit(code); };
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 2)}\n`); };
+/** Tags an error with what was being done and to which file, so the message names the real operation and path. */
+const ioError = (e, op, file) => { if (e && typeof e === 'object' && !e.op) { e.op = op; e.file = file; } return e; };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw ioError(e, 'read', f); } };
+const writeJson = (f, v) => { try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 2)}\n`); } catch (e) { throw ioError(e, 'write', f); } };
 const own = (o, k) => (k !== undefined && Object.hasOwn(o, k) ? o[k] : undefined);
 
 function glob(g) {
@@ -54,26 +56,61 @@ function glob(g) {
   return new RegExp(`^${re}$`);
 }
 
-function snapshot() {
-  const out = {};
+// A file the script may not open (EACCES, EPERM) is recorded from lstat only: its contents are never opened, printed or hashed.
+// The host's sandbox makes such files: empty placeholders with mode 000 (.bashrc, .mcp.json, .vscode and the like), present
+// only while a sandboxed command runs and made again for each one. Their mtime therefore changes at every command and is
+// not recorded; mode and size are. Any other error still stops the script.
+const UNREADABLE = new Set(['EACCES', 'EPERM']);
+const unreadable = (st, kind = '') => `unreadable:${(st.mode & 0o777).toString(8)}:${kind || st.size}`;
+
+/** Hashes every project file the changed-file check covers. `run`, when given, gets the list of unreadable files (see noteUnreadable). */
+function snapshot(run) {
+  const out = {}, locked = [];
   let count = 0;
+  const lstat = (full) => { try { return fs.lstatSync(full); } catch (e) { if (e.code === 'ENOENT') return null; throw ioError(e, 'read', full); } };
   const walk = (dir, rel) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) {
+      if (!rel || !(UNREADABLE.has(e.code) || e.code === 'ENOENT')) throw ioError(e, 'read', dir);
+      const st = lstat(dir);
+      out[rel] = st ? unreadable(st, 'dir') : 'gone';
+      if (st) locked.push(rel);
+      return;
+    }
+    for (const e of entries) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name) && r !== '.agent-team/runs' && r !== '.agent-team/records' && !IGNORED_AT.has(r) && !IGNORED_NAMED.has(e.name)) walk(path.join(dir, e.name), r); continue; }
       if (IGNORED_ENDING.some((x) => e.name.endsWith(x)) || r === tickets.INDEX) continue; // the index of ticket folders is generated
       if (++count > 50000) fail('The project has more than 50,000 files; the changed-file check cannot cover it.');
-      const full = path.join(dir, e.name), st = fs.lstatSync(full);
-      if (e.isSymbolicLink()) { out[r] = `link:${fs.readlinkSync(full)}`; continue; }
+      const full = path.join(dir, e.name), st = lstat(full);
+      if (!st) { out[r] = 'gone'; continue; } // removed while the walk ran
+      if (e.isSymbolicLink()) { try { out[r] = `link:${fs.readlinkSync(full)}`; } catch (x) { if (x.code !== 'ENOENT') throw ioError(x, 'read', full); out[r] = 'gone'; } continue; }
       if (!e.isFile()) { out[r] = 'other'; continue; }
-      const h = crypto.createHash('sha256'), fd = fs.openSync(full, 'r'), buf = Buffer.alloc(1024 * 1024);
-      for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n));
-      fs.closeSync(fd);
-      out[r] = `${(st.mode & 0o777).toString(8)}:${h.digest('hex')}`;
+      let fd;
+      try { fd = fs.openSync(full, 'r'); } catch (x) {
+        if (x.code === 'ENOENT') { out[r] = 'gone'; continue; }
+        if (!UNREADABLE.has(x.code)) throw ioError(x, 'read', full);
+        out[r] = unreadable(st); locked.push(r); continue;
+      }
+      try {
+        const h = crypto.createHash('sha256'), buf = Buffer.alloc(1024 * 1024);
+        for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n));
+        out[r] = `${(st.mode & 0o777).toString(8)}:${h.digest('hex')}`;
+      } catch (x) { throw ioError(x, 'read', full); } finally { fs.closeSync(fd); }
     }
   };
   walk(project, '');
+  if (run) noteUnreadable(run, locked.sort());
   return out;
+}
+
+/** Warns once per run about the files the changed-file check cannot read, and again only when that list changes. Names only. */
+function noteUnreadable(run, list) {
+  const before = run.state.unreadable || [];
+  if (list.length === before.length && list.every((f, i) => f === before[i])) return;
+  // Saved with the rest of the run's state by the command that took the snapshot, never half-way through it.
+  run.state.unreadable = list;
+  if (list.length) console.log(`Warning: ${list.length} file(s) in the project cannot be read, so the changed-file check compares only their mode and size, not their contents: ${list.slice(0, 20).join(', ')}${list.length > 20 ? ', …' : ''}. The host's sandbox makes empty placeholders like these. Tell the user if a name is not one they expect.`);
 }
 
 /** The run noted as active outside the project when `ACTIVE` is gone or names another run, or null. */
@@ -530,7 +567,7 @@ function beginStage(stageId) {
   }
   const kind = st.status === 'failed' ? `retry ${st.retries}` : st.status === 'done' || st.status === 'stale' ? `fix cycle ${st.fixCycles}` : 'first work';
   st.spans = [...(st.spans || []), { began: new Date().toISOString(), kind }];
-  const now = snapshot(), lastFile = path.join(run.dir, 'snapshots', 'last.json');
+  const now = snapshot(run), lastFile = path.join(run.dir, 'snapshots', 'last.json');
   if (fs.existsSync(lastFile)) {
     const last = readJson(lastFile);
     const theirs = pathsOf(running);
@@ -567,7 +604,7 @@ function endStage(stageId) {
   const read = cfg.replyLimit && !run.state.solo ? lastReply(stage, Date.parse((st.spans || []).at(-1)?.began ?? run.state.started)) : null;
   const said = read && (read.unchecked ? read : { chars: read.chars, limit: cfg.replyLimit, over: read.chars > cfg.replyLimit });
   const span = (st.spans || []).at(-1); if (span && !span.ended) span.ended = new Date().toISOString();
-  const before = readJson(path.join(run.dir, 'snapshots', `${stage.id}.json`)), after = snapshot();
+  const before = readJson(path.join(run.dir, 'snapshots', `${stage.id}.json`)), after = snapshot(run);
   writeJson(path.join(run.dir, 'snapshots', 'last.json'), after);
   const allowed = (own(cfg.roles, stage.role)?.writePaths || []).map(glob);
   // Stages of one group may have run at the same time. A changed file is this stage's when only this stage's role may write it,
@@ -902,7 +939,7 @@ const commands = {
       if (s.gateAfter) problems.push(...gateProblems(run, s.gateAfter, s.id === lastStage));
     }
     const last = path.join(run.dir, 'snapshots', 'last.json');
-    if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(); between.push(...counted([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]))); }
+    if (fs.existsSync(last)) { const a = readJson(last), b = snapshot(run); between.push(...counted([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => a[f] !== b[f]))); }
     const allowed = new Set(run.state.allowed || []), script = path.relative(project, fileURLToPath(import.meta.url)).split(path.sep).join('/');
     // The ticket's record, which the script wrote at the commit, is not "changed outside any stage" while it is exactly as the script left it.
     const recorded = run.state.recorded || {}, asWritten = (f) => Object.hasOwn(recorded, f) && fs.existsSync(path.join(project, f)) && sha(fs.readFileSync(path.join(project, f))) === recorded[f];
@@ -1199,4 +1236,11 @@ const commands = {
 const [command, ...args] = process.argv.slice(2);
 if (!command || !Object.hasOwn(commands, command)) fail(`Usage: run.mjs <${Object.keys(commands).join(' | ')}> [arguments]`, 64);
 if (layers?.problems.length && command !== 'policy') fail(`A policy layer file has a problem, so the run script stops until the user fixes it:\n${layers.problems.map((p) => `  - ${p}`).join('\n')}`);
-try { commands[command](...args); } catch (e) { fail(`The run record could not be read or written: ${e.message}`); }
+/** Names the operation and the path that failed. A file tagged by readJson, writeJson or snapshot says read or write; any other system error names its call. */
+function describe(e) {
+  const where = (f) => { const r = path.relative(project, f); return r && !r.startsWith('..') ? r.split(path.sep).join('/') : f; };
+  if (e?.op && e.file) return `The run script could not ${e.op} ${where(e.file)}: ${e.code ? `${e.code} (${e.message.split(',')[0].replace(/^\w+: /, '')})` : e.message}`;
+  if (e?.syscall && e.path) return `The run script failed at ${e.syscall} on ${where(e.path)}: ${e.code || e.message}`;
+  return `The run script failed: ${e?.message ?? e}`;
+}
+try { commands[command](...args); } catch (e) { fail(describe(e)); }

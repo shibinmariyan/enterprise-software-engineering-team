@@ -73,7 +73,7 @@ Ask your agent for the job in plain words, for example: "Use enterprise-software
 | `content-filter` | scripted | scripted | The run script reads each handoff, and each note it is given, for secret patterns, and fails the stage on a match. |
 | `commit-secret-scan` | scripted | scripted | Before it commits, the run script reads the commit message and the added lines of the staged change for secret patterns, and refuses and unstages on a match. |
 | `output-caps` | scripted | scripted | Generated scripts cap, filter and truncate their own output. |
-| `reproducible-build` | scripted | scripted | The pack regenerates byte for byte from its spec, so a user can compare published files with the spec. In this repository the policy layers files are the exception: see `POLICY-LAYERS.md`. |
+| `reproducible-build` | scripted | scripted | The pack was generated from its spec, but it no longer regenerates byte for byte: the spec and several generated files, `scripts/run.mjs` among them, were changed directly, and the generator, version 0.1.0, rejects the current spec. A user cannot compare the published files with the spec today. `README.md` lists the files changed directly. |
 | `generated-text-rules` | scripted | scripted | The validator rejects secrets, personal paths, compliance claims and skip-the-check instructions in generated text. |
 | `independent-review` | scripted | instruction-only | Work is reviewed by a role other than its author. In the full variant the reviewer is a separate read-only subagent and a receipt records the review. The stage's `end` does not check who wrote the verdict: a verdict with no call of the reviewer behind it is refused later, at the commit and at `accept`. In a skill variant one model plays both parts. |
 | `checklist-skill` | instruction-only | instruction-only | A role skill tells the role to apply a named checklist and record what it checked. |
@@ -186,4 +186,4 @@ No behavioural test results are recorded for this version. Not tested on any hos
 
 ## More
 
-`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. To check that these files match the spec, regenerate the pack from `pack.spec.json` with its generator, version 0.1.0, and compare.
+`GOVERNANCE.md` maps this pack to the standards it was checked against and lists your responsibilities. `SECURITY.md` says how to report a problem. These files no longer match what the generator, version 0.1.0, would write from `pack.spec.json`, and the generator rejects the current spec, so they cannot be checked against it. `README.md` lists what was changed directly.

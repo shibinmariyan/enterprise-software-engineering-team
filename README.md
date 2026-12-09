@@ -485,7 +485,18 @@ Anyone can contribute by forking the repository and opening a pull request again
 
 ## How this repository is built
 
-The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `RESULTS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The policy layers were added directly to the pack (`hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs`, `tests/`), so regenerating the pack from the spec removes them. The same holds for the stage files (`skills/enterprise-software-engineering-team/stages/`) and the changes to `SKILL.md` and `scripts/run.mjs` that go with them, and for the ticket records (`scripts/tickets.mjs`).
+The pack is generated from `pack.spec.json` by its generator, version 0.1.0. These files are written by hand: `README.md`, `SECURITY.md`, `LIMITATIONS.md`, `RESULTS.md`, `CONTRIBUTING.md`, `POLICY-LAYERS.md`, `package.json`, `.claude-plugin/marketplace.json`, `tests/` and `.github/`. The generated `README.md` is shipped as `PACK-README.md`, and `GOVERNANCE.md` has one added section, "OWASP agentic items, in detail". The pack no longer regenerates byte for byte from `pack.spec.json`. The spec was edited along with the pack (a `coordination.reservedPaths` block and six texts over the generator's 400-character limit), and the generator rejects it. These generated files were changed directly, and regenerating would undo every change:
+
+| Change | Files |
+|---|---|
+| The team's own names (`.agent-team/`, `~/.agent-team/`, `AGENT_TEAM_*`) | `hooks/policy.json`, `hooks/policy.mjs`, `hooks/protect.mjs`, the run script and its modules (`run.mjs`, `run-config.json`, `protect.mjs`, `policy-layers.mjs`, `tickets.mjs`), the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `agents/dum-e.md`, `agents/friday.md`, `agents/herbie.md`, `agents/karen.md`, `GOVERNANCE.md`, `SECURITY.md`, `CHANGELOG.md` |
+| Policy layers | `hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs` |
+| Stage text printed at `begin` | `skills/enterprise-software-engineering-team/stages/`, the orchestrator's `SKILL.md`, `scripts/run.mjs` |
+| Ticket folders and records | `scripts/tickets.mjs`, `scripts/run.mjs`, `scripts/run-config.json`, `hooks/policy.json`, `hooks/policy.mjs`, the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `agents/karen.md`, `agents/vision.md` |
+| Who writes which file (`reservedPaths`) | `agents/dum-e.md`, `agents/edith.md`, `agents/friday.md`, `agents/herbie.md`, `agents/karen.md`, `agents/vision.md`, `hooks/policy.json`, `hooks/policy.mjs`, `scripts/run-config.json`, `scripts/run.mjs`, `scripts/tickets.mjs`, the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `GOVERNANCE.md` |
+| Unreadable files in the changed-file check: recorded by mode and size, never opened; errors name the operation and the path | `scripts/run.mjs`, `GOVERNANCE.md` (one sentence) |
+
+Here `scripts/` is `skills/enterprise-software-engineering-team/scripts/`. The tests for these changes are in `tests/`. The table is taken from the repository's history and may not be complete: other fixes were also made directly in `hooks/` and `scripts/`, and while the generator rejects the spec, no byte-level comparison can be made.
 
 ## Licence
 
