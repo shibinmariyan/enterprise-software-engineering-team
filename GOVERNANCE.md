@@ -1,4 +1,4 @@
-# Governance: enterprise-software-engineering-team 0.4.0
+# Governance: smsai 0.4.0
 
 This document maps the pack to published risk lists. **It is not a certification, an audit or legal advice, and the pack makes no claim to meet any standard or law.** Whether a law applies to your use is your decision.
 
@@ -6,7 +6,7 @@ The layout follows the four functions of the NIST AI Risk Management Framework (
 
 ## Govern
 
-- **Owner of this pack:** enterprise-software-engineering-team maintainers
+- **Owner of this pack:** smsai maintainers
 - **Catalog version:** 0.1.0 · **Generator version:** 0.1.0
 - **Organisation policies applied:** none
 

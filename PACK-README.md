@@ -1,4 +1,4 @@
-# enterprise-software-engineering-team
+# smsai
 
 JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project.
 
@@ -6,7 +6,7 @@ JARVIS, the orchestrator of a software engineering team, takes one development r
 - **Input:** A development request in plain language, optionally with a ticket id and the name of a branch to stay on.
 - **Output:** The code change committed on a local task branch, a security review, a QA result, and a short summary of what was done, what was left out and why.
 - **Shape:** team (8 roles: `griot`, `vision`, `friday`, `herbie`, `jocasta`, `karen`, `edith`, `dum-e`). Requirements, architecture, database design, implementation, security review and QA need separate permissions and separate context: reviewers must not be able to change the code they judge, developers must not write each other's files, and the architect and the database architect must each read the existing system without being shaped by the other.
-- **Version:** 0.4.0 (long-term support) · **Licence:** MIT · **Owner:** enterprise-software-engineering-team maintainers
+- **Version:** 0.4.0 (long-term support) · **Licence:** MIT · **Owner:** smsai maintainers
 
 ## Before you install
 
@@ -17,23 +17,23 @@ Read the files in this pack first, above all anything under `scripts/` and `hook
 Install it as a Claude Code plugin. Its limits are in its hooks and role agents, which only a plugin install brings.
 
 ```
-/plugin install enterprise-software-engineering-team --marketplace shibinmariyan/enterprise-software-engineering-team
+/plugin install smsai --marketplace shibinmariyan/enterprise-software-engineering-team
 ```
 
 Or from a terminal:
 
 ```
 claude plugin marketplace add shibinmariyan/enterprise-software-engineering-team
-claude plugin install enterprise-software-engineering-team@<marketplace name>
+claude plugin install smsai@<marketplace name>
 ```
 
-Then check the install: `node <plugin folder>/skills/enterprise-software-engineering-team/scripts/verify.mjs`.
+Then check the install: `node <plugin folder>/skills/smsai/scripts/verify.mjs`.
 
 A skills-only copy (for example through `npx skills add`) does not run: its author did not allow a skills-only form.
 
 ## Use
 
-Ask your agent for the job in plain words, for example: "Use enterprise-software-engineering-team: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1. I am Sam. This is the first run in this project, so run onboarding first. Whenever something needs my approval, show it and stop; I will answer."
+Ask your agent for the job in plain words, for example: "Use smsai: add a GET /health endpoint to the API in backend/ that returns the service version from backend/package.json, with a test. Ticket MT-1. I am Sam. This is the first run in this project, so run onboarding first. Whenever something needs my approval, show it and stop; I will answer."
 
 ## Requirements
 

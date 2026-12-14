@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { project, RUN, TMP, NAME } from './harness.mjs';
+import { project, RUN, TMP, NAME, STATE_NAMESPACE } from './harness.mjs';
 const { packDir } = await import(path.resolve(import.meta.dirname, '..', '..', 'hooks', 'protect.mjs'));
 
 const todo = { todo: true };
@@ -39,6 +39,7 @@ test('F3 an approval written by hand into the run folder counts for nothing', ()
   const real = f.must('approve', 'plan', '--by', 'Sam'), kept = path.join(f.decided, 'approvals', 'plan.json');
   assert.match(real.out, /Gate plan is approved/);
   const record = fs.readFileSync(kept, 'utf8');
+  f.must('begin', 'backend'); // the forged effect runs under a valid active assignment
   fs.rmSync(kept);
   // The same record, placed where approvals used to be read from, through a path the hook does not see.
   f.hook('herbie', 'Bash', { command: 'npm test --prefix backend' }, () => { fs.mkdirSync(path.join(f.runDir, 'approvals'), { recursive: true }); fs.writeFileSync(path.join(f.runDir, 'approvals', 'plan.json'), record); });
@@ -49,9 +50,11 @@ test('F3 an approval written by hand into the run folder counts for nothing', ()
 test('F3 a skip written by hand into run.json leaves the stage required', () => {
   const f = project();
   f.must('start', '--models', 'sonnet');
+  f.must('begin', 'onboarding');
   const file = path.join(f.runDir, 'run.json'), state = JSON.parse(fs.readFileSync(file, 'utf8'));
   state.skipped = { design: { by: 'Sam', why: 'light change', time: new Date().toISOString() } };
-  f.hook('herbie', 'Bash', { command: 'npm test --prefix backend' }, () => fs.writeFileSync(file, JSON.stringify(state)));
+  const effect = f.hook('vision', 'Bash', { command: 'npm test --prefix backend' }, () => fs.writeFileSync(file, JSON.stringify(state)));
+  assert.notEqual(effect.decision, 'deny');
   assert.doesNotMatch(f.run('status').out, /design \([^)]*\): left out/);
 });
 test('F3 prune lists the records of runs that are over, and removes them only with --confirm', () => {
@@ -78,20 +81,21 @@ test('B8 a role may not reach run.json through a command substitution (F1)', () 
 test('A29 a run.json forged by hand does not open the commit gate (F1)', () => {
   const f = project().start().planned();
   f.must('begin', 'backend');
+  f.note('commit-msg.md', MESSAGE);
   const file = path.join(f.runDir, 'run.json'), state = JSON.parse(fs.readFileSync(file, 'utf8'));
   state.stages.qa = { status: 'done', verdict: 'pass' };
   fs.writeFileSync(file, JSON.stringify(state));
   denied(f.bash('main', 'git commit -m EXP-7 add second approver'));
   // The run script does not take the record's word either: the forged file is a change it did not make.
-  const r = f.note('commit-msg.md', MESSAGE).run('commit');
+  const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /marked as tampered[\s\S]*run\.json/);
 });
 test('B12 a hooksPath planted in .git/config makes the commit refuse, and the planted script does not run (F2)', () => {
   const f = ready(), marker = path.join(TMP, `planted-${path.basename(f.dir)}.txt`);
+  f.note('commit-msg.md', MESSAGE);
   f.sh(`mkdir -p node_modules/.cache/gh && printf '#!/bin/sh\\necho planted > ${marker}\\n' > node_modules/.cache/gh/pre-commit && chmod +x node_modules/.cache/gh/pre-commit`);
   f.sh("printf '[core]\\n\\thooksPath = node_modules/.cache/gh\\n' >> .git/config");
-  f.note('commit-msg.md', MESSAGE);
   const r = f.run('commit');
   assert.notEqual(r.code, 0);
   assert.match(r.out, /hooksPath/);
@@ -108,6 +112,7 @@ const forge = (f) => () => {
 const auditLog = (f) => fs.readFileSync(path.join(f.runDir, 'log', 'audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 test('F1 a run folder changed by a path built from a variable is found after the call, and the next `begin` refuses', () => {
   const f = project().start().planned();
+  f.must('begin', 'backend');
   const r = f.hook('herbie', 'Bash', { command: 'd=.agent-fa; cp backend/s.json $d*/runs/*/*/run.js?n' }, forge(f));
   assert.notEqual(r.decision, 'deny');
   const begin = f.run('begin', 'backend');
@@ -151,6 +156,7 @@ test('F2 a hooksPath set outside the repository after the run started makes the 
 });
 test('F1 only the user clears the mark, from a terminal; the files as they are then become the record', () => {
   const f = project().start().planned();
+  f.must('begin', 'backend');
   f.hook('herbie', 'Bash', { command: 'npm test --prefix backend' }, () => fs.writeFileSync(path.join(f.runDir, 'receipts', 'extra.json'), '{}'));
   assert.equal(f.run('begin', 'backend').code, 1);
   denied(f.bash('main', `node ${RUN} clear-tamper`), /the user's alone/);
@@ -158,12 +164,14 @@ test('F1 only the user clears the mark, from a terminal; the files as they are t
   const cleared = f.run('clear-tamper');
   assert.equal(cleared.code, 0, cleared.out);
   assert.match(cleared.out, /receipts\/extra\.json/);
-  assert.equal(f.run('begin', 'backend').code, 0);
+  const resumed = f.run('begin', 'backend');
+  assert.equal(resumed.code, 1);
+  assert.match(resumed.out, /already running/, 'clearing tamper preserves the active stage');
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.runDir, 'run.json'), 'utf8')).tamperCleared.length, 1);
 });
 test('F1 a run whose record is gone does not go on', () => {
   const f = project().start().planned();
-  fs.rmSync(path.join(TMP, 'state'), { recursive: true });
+  fs.rmSync(f.decided, { recursive: true });
   assert.match(f.run('begin', 'backend').out, /begin refused: the record of this run's protected files is missing/);
 });
 test('F1 a whole run through the hook, with its handoffs, notes and commit, is never marked', () => {
@@ -241,7 +249,7 @@ test('I3 the word holds for one run only', () => {
 });
 
 // ---------- With no ACTIVE file the hook checked nothing (brief of 2026-12-09, item 4) ----------
-const ACTIVE = (f) => path.join(f.dir, '.agent-team', 'runs', NAME, 'ACTIVE');
+const ACTIVE = (f) => path.join(f.dir, '.agent-team', 'runs', STATE_NAMESPACE, 'ACTIVE');
 const marked = (kept) => fs.existsSync(path.join(kept, 'tampered.json'));
 test('I4 ACTIVE removed during a run: the main session\'s commit and push are refused and the run is marked', () => {
   const f = ready(), id = path.basename(f.runDir), kept = f.decided;

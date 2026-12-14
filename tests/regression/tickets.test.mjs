@@ -264,7 +264,7 @@ test('a role cannot write the tracker or a status log, with a file tool or throu
     'sed -i s/IN_DEV/DONE/ .agent-team/records/tickets/EXP-7/status.jsonl',
     'rm -rf .agent-team/records',
     'cp /tmp/t.md .agent-team/records/TRACKER.md',
-    'node skills/enterprise-software-engineering-team/scripts/run.mjs ticket move EXP-7 BLOCKED',
+    'node skills/smsai/scripts/run.mjs ticket move EXP-7 BLOCKED',
   ]) assert.equal(f.bash('herbie', command).decision, 'deny', command);
 });
 
@@ -276,7 +276,7 @@ test('during a run the main session changes a ticket only through the run script
   assert.equal(f.hook('main', 'Write', { file_path: trackerPath, content: 'x' }).decision, 'deny');
   assert.equal(f.hook('main', 'Write', { file_path: logPath, content: 'x' }).decision, 'deny');
   assert.equal(f.bash('main', 'echo x >> .agent-team/records/TRACKER.md').decision, 'deny');
-  const run = 'node /pack/skills/enterprise-software-engineering-team/scripts/run.mjs';
+  const run = 'node /pack/skills/smsai/scripts/run.mjs';
   for (const command of [`${run} board`, `${run} ticket move EXP-7 BLOCKED --why waiting for the vendor`, `${run} ticket set EXP-7 priority P2`, `${run} ticket new EXP-8 --title Receipt size check`]) {
     assert.notEqual(f.bash('main', command).decision, 'deny', command);
   }
@@ -599,7 +599,7 @@ test('a file changed outside the list by a route the hook does not read fails th
 test('only the user adds a file to the list: the hook refuses `files allow` to the main session and to a role', () => {
   const f = withList().planned();
   f.must('begin', 'backend');
-  const run = 'node /pack/skills/enterprise-software-engineering-team/scripts/run.mjs';
+  const run = 'node /pack/skills/smsai/scripts/run.mjs';
   assert.equal(f.bash('main', `${run} files allow backend/src/approvals/extra.js`).decision, 'deny');
   assert.equal(f.bash('herbie', `${run} files allow backend/src/approvals/extra.js`).decision, 'deny');
   assert.notEqual(f.bash('main', `${run} files`).decision, 'deny', 'reading the list is allowed');

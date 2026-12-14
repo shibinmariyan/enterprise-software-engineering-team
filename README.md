@@ -1,10 +1,16 @@
-# Enterprise Software Engineering Team
+# smsai
 
-**A nine-member software engineering team for Claude Code.** You give one request to JARVIS, the orchestrator. Eight specialist subagents take it from requirements through design, build, security review and QA to a tested commit on a local task branch. You approve the plan, and nothing is pushed or deployed without you.
+**Engineering planning for Claude Code, Codex, and OpenCode.** JARVIS helps scope projects and assess existing code. The Claude Code delivery plugin can take approved work through design, build, security review, and QA to a tested commit on a local task branch.
 
 It is for a developer or a small team who want a second pair of eyes on a change: an author that never reviews its own work, a security review against the OWASP Top 10, and a QA verdict from tests that were actually run.
 
 The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook that checks every tool call, and a run script that records each stage. It is a Claude Code plugin, and this repository is also the marketplace that lists it.
+
+The [smsai planning skill](docs/codex.md#use-the-same-planning-skill-in-claude-code-and-opencode) runs on Claude Code, Codex, and OpenCode with the model selected in each host. It covers new project intake, existing project assessment, and evidence-based challenges to material decisions. Claude Code runs the existing delivery workflow. See [full team host parity](docs/host-parity.md) for Codex and OpenCode delivery status.
+
+Install the team in any project, for Claude Code, Codex, GitHub Copilot (CLI and VS Code) or OpenCode, with `npx @shibinmariyan/smsai setup`. See [hosts and models](docs/host-parity.md#install-in-any-project).
+
+See [usage and optional pricing](docs/v0.5-usage.md) for the Claude Code delivery reports and advisory budgets.
 
 ## Contents
 
@@ -27,6 +33,30 @@ The pack contains 1 orchestrator, 8 role subagents, 13 skills, a policy hook tha
 
 ## Quick start
 
+### Project planning through npm
+
+Once the release is published to npm, run this from your project directory with Node.js 22 or later:
+
+```bash
+npx @shibinmariyan/smsai setup
+```
+
+Setup asks which folder to configure and which hosts to use. Choose `claude`, `codex`, `opencode`, a comma-separated list, or `all`. Open that folder in the selected hosts and use the model you configured there. Setup installs the planning skill and preserves existing files with different content.
+
+For automation, supply both answers:
+
+```bash
+npx @shibinmariyan/smsai setup --project . --hosts codex,opencode
+```
+
+### Set up from a chat prompt
+
+If the smsai skill is already available in your host, use `/smsai setup` in Claude Code, `$smsai setup` in Codex (`$smsai:smsai setup` for the local plugin), or `@smsai setup` in OpenCode where mentions are supported. You can also ask the host to load the smsai skill and run setup. Answer the folder and host questions in chat. The skill passes your answers to the npm installer.
+
+For a first installation, run the terminal command above or ask your coding assistant to run it with `--project` and `--hosts` after supplying those answers. Setup from chat requires the host to allow command execution and writes to the chosen project.
+
+### Governed delivery through Claude Code
+
 You need:
 
 | Requirement | Why |
@@ -39,16 +69,32 @@ You need:
 Two things to know before you install:
 
 - **Install it as a plugin, not as plain skills.** A skills-only copy does not run, because one model playing every role removes the separation between author and reviewer.
-- **Read the code that will run on your machine.** An installed plugin runs with your permissions. Read the files under `hooks/` and `skills/enterprise-software-engineering-team/scripts/` first. [Check that the protections are on](#check-that-the-protections-are-on) has the full list of steps.
+- **Read the code that will run on your machine.** An installed plugin runs with your permissions. Read the files under `hooks/` and `skills/smsai/scripts/` first. [Check that the protections are on](#check-that-the-protections-are-on) has the full list of steps.
 
 Install the plugin:
 
 ```bash
 claude plugin marketplace add shibinmariyan/enterprise-software-engineering-team
-claude plugin install enterprise-software-engineering-team@enterprise-software-engineering-team
+claude plugin install smsai@smsai
 ```
 
-Then open a Claude Code session in your project and ask for the job in plain words, starting with `Use enterprise-software-engineering-team:`. You talk only to JARVIS.
+Then open a Claude Code session in your project and ask for the job in plain words, starting with `Use smsai:`. You talk only to JARVIS.
+
+### Upgrading from the previous name
+
+Use a checkout or marketplace revision that contains the rename. Finish or pause active work, then disable or uninstall the previous `enterprise-software-engineering-team` plugin before enabling `smsai`. Start a fresh Claude Code session after the switch.
+
+To install from this checkout before the rename is published, run these commands from the repository root:
+
+```bash
+claude plugin marketplace add "$PWD"
+claude plugin install smsai@smsai
+claude plugin details smsai@smsai
+```
+
+Existing run records, approvals, and organization policies use the original storage namespace. Leave those files in place. In `hooks/policy.json` and `skills/smsai/scripts/run-config.json`, `"pluginId": "smsai"` is the public plugin identity; `"pack": "enterprise-software-engineering-team"` is the compatibility key for that storage. Changing the key without migrating existing records would make them unavailable to the runner. If your host sandbox configuration names the old skill script path, review it against the new `skills/smsai/scripts/` path.
+
+The rename updates both the pack spec and the checked-in plugin files. A future generator update needs to preserve the separate plugin ID and storage namespace when it regenerates the pack.
 
 ### In an existing project
 
@@ -57,13 +103,13 @@ The project must be a git repository with at least one commit. On the first run 
 A new feature:
 
 ```text
-Use enterprise-software-engineering-team: add an "export to CSV" button to the orders list in frontend/, with a new GET /orders/export endpoint in backend/ that respects the current date filter. A user with the "viewer" role must not see the button. Ticket MT-214. I am Sam. This is the first run in this project.
+Use smsai: add an "export to CSV" button to the orders list in frontend/, with a new GET /orders/export endpoint in backend/ that respects the current date filter. A user with the "viewer" role must not see the button. Ticket MT-214. I am Sam. This is the first run in this project.
 ```
 
 A bug fix:
 
 ```text
-Use enterprise-software-engineering-team: bug. The order total is wrong when an order has items in two currencies. Steps: open order 1042 on the test data, which has one EUR item and one USD item. Expected: the total is shown per currency. Actual: the two amounts are added together. Ticket MT-231. I am Sam.
+Use smsai: bug. The order total is wrong when an order has items in two currencies. Steps: open order 1042 on the test data, which has one EUR item and one USD item. Expected: the total is shown per currency. Actual: the two amounts are added together. Ticket MT-231. I am Sam.
 ```
 
 ### In a new project
@@ -71,7 +117,7 @@ Use enterprise-software-engineering-team: bug. The order total is wrong when an 
 Create the folder, run `git init`, and make the first commit yourself (an empty README is enough). JARVIS stops if there is no repository or no commit.
 
 ```text
-Use enterprise-software-engineering-team: new project. An internal expense-claims service. Employees submit a claim with receipts, a manager approves or rejects it, and finance exports approved claims each month. About 200 users, sign-in through the company's existing single sign-on. We prefer NestJS and PostgreSQL, and it will run on AWS. Ticket EXP-1. I am Sam.
+Use smsai: new project. An internal expense-claims service. Employees submit a claim with receipts, a manager approves or rejects it, and finance exports approved claims each month. About 200 users, sign-in through the company's existing single sign-on. We prefer NestJS and PostgreSQL, and it will run on AWS. Ticket EXP-1. I am Sam.
 ```
 
 A new project behaves differently from an existing one:
@@ -123,7 +169,7 @@ Skills by area:
 
 | Area | Skills |
 |---|---|
-| Orchestration | `enterprise-software-engineering-team` |
+| Orchestration | `smsai` |
 | Requirements and design | `requirements-analysis`, `solution-architecture`, `team-documents` |
 | Coding standards | `nodejs-standards`, `nestjs-standards`, `python-standards`, `frontend-standards`, `database-standards`, `infra-standards` |
 | Security and testing | `secure-coding`, `security-review`, `test-design` |
@@ -205,7 +251,7 @@ flowchart LR
 Dashed boxes are optional stages. The security review and QA always run.
 
 - **Optional stages.** JARVIS asks you before leaving one out.
-- **Parallel stages.** `design` and `db-assessment` run at the same time, and so do `backend`, `frontend` and `infrastructure`. Everything else runs one after another.
+- **Parallel stages.** `design` and `db-assessment` run at the same time. Code-writing stages, including `backend`, `frontend` and `infrastructure`, run one at a time.
 - **Verdicts.** db-alignment, db-review, the security review and QA each give a verdict that blocks everything after it until it is `pass`.
 - **Fix cycles.** A failed verdict sends the work back to the stage of the role that wrote it, at most 3 times for a stage. Then the run stops for you.
 - **Database checks come back.** db-alignment and db-review return automatically when database files change.
@@ -327,7 +373,7 @@ No developer role is held to fixed folders such as `backend/` or `src/components
 
 An ordinary YAML file, such as `openapi.yaml` or a framework's `application.yml`, is not a pipeline file, and a developer may write it.
 
-When backend, frontend and infrastructure work at the same time, each stage owns the files its handoff lists. A changed file that no stage lists stops the run.
+Backend, frontend and infrastructure run one at a time. Only the active code-writing role may write through governed tools; each stage must list its changes in its handoff. Historical overlap records remain available for legacy runs.
 
 A run whose ticket has no `plan.md` has no file list. In such a run a developer role may write any project file that the other limits allow, and you see every change in the diff before the commit. To hold a role to folders, see [Customise the policy](#customise-the-policy).
 
@@ -399,7 +445,7 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
 2. Check what is in force. `<pack>` is the folder where the plugin is installed:
 
    ```bash
-   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
+   node <pack>/skills/smsai/scripts/policy-layers.mjs show
    ```
 
    The three tightenings are in effect at once: the folder, the package installs, and the removal of the backend engineer's write paths. The two new write paths are listed as a request, not in effect.
@@ -407,7 +453,7 @@ The fixed floor cannot be changed by any file: secret access stays forbidden, th
 3. Approve the request, in a real terminal. Type `yes` when asked:
 
    ```bash
-   node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs approve
+   node <pack>/skills/smsai/scripts/policy-layers.mjs approve
    ```
 
 4. Commit `agent-team.policy.json`, so the whole team shares it. Each developer runs `approve` once on their own machine.
@@ -457,7 +503,7 @@ npm test
 | `tests/policy-layers.test.mjs` | 29 | The organisation, project and approval files, against the real hook and run script |
 | `tests/regression/team-pack.test.mjs` | 131 | The hook and the run script, case by case: who may write what, secrets, gates, the changed-file check, the review stage, the commit step |
 | `tests/regression/tickets.test.mjs` | 44 | Tickets: the status follows the run, the tracker is generated, `board` writes nothing, a role cannot write the records, features, the ticket line in the commit, the ticket folder with one writer for each file, the record the run script writes, the generated index, and the approved file list of the plan |
-| `tests/regression/ownership.test.mjs` | 13 | Git-ignored build output, a second repository inside the project, where a run may start, reserved paths from a policy file, protected paths through the shell, the role an entry of the file list names, the refusal of a list with a wrong role, and stages that work at the same time each owning the files their handoff lists |
+| `tests/regression/ownership.test.mjs` | 13 | Git-ignored build output, a second repository inside the project, where a run may start, reserved paths from a policy file, protected paths through the shell, the role an entry of the file list names, the refusal of a list with a wrong role, and serialized stages owning the files their handoff lists |
 | `tests/regression/stage-text.test.mjs` | 5 | Each stage has its instructions, `begin` prints them, and a stage without them does not start |
 | `tests/regression/advisory.test.mjs` | 69 | The security fixes: approving and skipping are the user's alone, a change to the run's records or to what git runs at a commit is found, more commands that hide what they run, no run outside the sandbox without the user's word, and the note of the active run |
 | `tests/regression/hidden-commands.test.mjs` | 13 | Commands that hide what they run (`node -e`, `python3 -c`, `bash -c`, `eval`, `find -exec`): a role is asked first, and the main session is refused during a run |
@@ -491,12 +537,12 @@ The pack is generated from `pack.spec.json` by its generator, version 0.1.0. The
 |---|---|
 | The team's own names (`.agent-team/`, `~/.agent-team/`, `AGENT_TEAM_*`) | `hooks/policy.json`, `hooks/policy.mjs`, `hooks/protect.mjs`, the run script and its modules (`run.mjs`, `run-config.json`, `protect.mjs`, `policy-layers.mjs`, `tickets.mjs`), the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `agents/dum-e.md`, `agents/friday.md`, `agents/herbie.md`, `agents/karen.md`, `GOVERNANCE.md`, `SECURITY.md`, `CHANGELOG.md` |
 | Policy layers | `hooks/policy.mjs`, `scripts/run.mjs`, `scripts/policy-layers.mjs` |
-| Stage text printed at `begin` | `skills/enterprise-software-engineering-team/stages/`, the orchestrator's `SKILL.md`, `scripts/run.mjs` |
+| Stage text printed at `begin` | `skills/smsai/stages/`, the orchestrator's `SKILL.md`, `scripts/run.mjs` |
 | Ticket folders and records | `scripts/tickets.mjs`, `scripts/run.mjs`, `scripts/run-config.json`, `hooks/policy.json`, `hooks/policy.mjs`, the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `agents/karen.md`, `agents/vision.md` |
 | Who writes which file (`reservedPaths`) | `agents/dum-e.md`, `agents/edith.md`, `agents/friday.md`, `agents/herbie.md`, `agents/karen.md`, `agents/vision.md`, `hooks/policy.json`, `hooks/policy.mjs`, `scripts/run-config.json`, `scripts/run.mjs`, `scripts/tickets.mjs`, the orchestrator's `SKILL.md`, `skills/team-documents/SKILL.md`, `GOVERNANCE.md` |
 | Unreadable files in the changed-file check: recorded by mode and size, never opened; errors name the operation and the path | `scripts/run.mjs`, `GOVERNANCE.md` (one sentence) |
 
-Here `scripts/` is `skills/enterprise-software-engineering-team/scripts/`. The tests for these changes are in `tests/`. The table is taken from the repository's history and may not be complete: other fixes were also made directly in `hooks/` and `scripts/`, and while the generator rejects the spec, no byte-level comparison can be made.
+Here `scripts/` is `skills/smsai/scripts/`. The tests for these changes are in `tests/`. The table is taken from the repository's history and may not be complete: other fixes were also made directly in `hooks/` and `scripts/`, and while the generator rejects the spec, no byte-level comparison can be made.
 
 ## Licence
 

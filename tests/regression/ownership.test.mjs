@@ -1,5 +1,5 @@
 // Who may write which file, now that the roles that write code are not held to folders:
-// the role an entry of the plan's file list names, and the handoff that lists a file when stages work at the same time.
+// the role named by the approved file list, during its serialized stage.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -45,23 +45,24 @@ const begin = (f, stage) => { f.must('begin', stage); f.hook(ROLE[stage], 'Read'
 const end = (f, stage, changed) => { f.inbox(stage, { ...HANDOFF[stage], changed }); return f.run('end', stage); };
 const write = (f, role, rel) => f.hook(role, 'Write', { file_path: f.file(rel), content: 'x' });
 
-test('an entry of the file list that names a role is written by that role only; an entry with no role is open to every role that writes code', () => {
-  const f = build(LIST).planned();
-  for (const s of ['backend', 'frontend', 'infrastructure']) begin(f, s);
-  assert.equal(write(f, 'herbie', 'apps/expense-api/src/limit.ts').decision, 'pass');
-  const r = write(f, 'friday', 'apps/expense-api/src/limit.ts');
-  assert.equal(r.decision, 'deny');
-  assert.match(r.reason, /is given to herbie in the plan docs\/changes\/EXP-7\/plan\.md, not to friday/);
-  assert.equal(write(f, 'karen', 'apps/expense-api/src/limit.ts').decision, 'deny', 'the role that gives the QA verdict does not change a developer\'s file');
-  assert.equal(write(f, 'friday', 'apps/web/src/Limit.tsx').decision, 'pass');
-  assert.equal(write(f, 'herbie', 'apps/web/src/Limit.tsx').decision, 'deny');
-  for (const role of ['herbie', 'friday']) assert.equal(write(f, role, 'libs/shared/src/types.ts').decision, 'pass', `${role}: two roles named`);
-  assert.equal(write(f, 'dum-e', 'libs/shared/src/types.ts').decision, 'deny');
-  for (const role of ['herbie', 'friday', 'dum-e']) assert.equal(write(f, role, 'nx.json').decision, 'pass', `${role}: no role named`);
-  assert.equal(write(f, 'dum-e', 'apps/expense-api/Dockerfile').decision, 'pass');
-  assert.equal(write(f, 'herbie', 'backend/src/receipts/receipt.controller.js').decision, 'deny', 'read-only stays read-only');
-  assert.equal(f.bash('friday', 'echo x > apps/expense-api/src/limit.ts').decision, 'deny', 'through the shell too');
-  assert.match(f.must('files').out, /new: apps\/expense-api\/src\/limit\.ts \(herbie\)[\s\S]*modify: nx\.json \(any role that writes code\)/);
+test('approved file ownership remains enforced in each serialized code stage', () => {
+  for (const stage of ['backend', 'frontend', 'infrastructure']) {
+    const f = build(LIST).planned(); begin(f, stage);
+    const role = ROLE[stage];
+    assert.equal(write(f, role, 'nx.json').decision, 'pass', `${role}: no role named`);
+    assert.equal(write(f, role, 'apps/expense-api/src/limit.ts').decision, role === 'herbie' ? 'pass' : 'deny');
+    assert.equal(write(f, role, 'apps/web/src/Limit.tsx').decision, role === 'friday' ? 'pass' : 'deny');
+    assert.equal(write(f, role, 'libs/shared/src/types.ts').decision, role === 'dum-e' ? 'deny' : 'pass');
+    assert.equal(write(f, role, 'apps/expense-api/Dockerfile').decision, role === 'dum-e' ? 'pass' : 'deny');
+    assert.equal(write(f, role, 'backend/src/receipts/receipt.controller.js').decision, 'deny');
+    if (stage === 'frontend') {
+      const r = write(f, role, 'apps/expense-api/src/limit.ts');
+      assert.match(r.reason, /is given to herbie in the plan/);
+      assert.equal(f.bash(role, 'echo x > apps/expense-api/src/limit.ts').decision, 'deny');
+    }
+    assert.equal(write(f, 'karen', 'apps/expense-api/src/limit.ts').decision, 'deny');
+    assert.match(f.must('files').out, /new: apps\/expense-api\/src\/limit\.ts \(herbie\)[\s\S]*modify: nx\.json \(any role that writes code\)/);
+  }
 });
 
 test('the gate refuses a file list whose brackets do not hold a role that can write the file', () => {
@@ -87,56 +88,50 @@ test('the gate refuses a file list whose brackets do not hold a role that can wr
   }
 });
 
-test('stages that work at the same time each own the files their handoff lists, in any layout', () => {
+test('serialized stages each own the files their handoff lists, in any layout', () => {
   const f = build(LIST).planned();
-  for (const s of ['backend', 'frontend', 'infrastructure']) begin(f, s);
-  f.write('apps/expense-api/src/limit.ts', 'export const LIMIT = 1000;\n');
-  f.write('apps/web/src/Limit.tsx', 'export const Limit = () => null;\n');
-  f.write('nx.json', '{"a":1}\n');
-  f.write('apps/expense-api/Dockerfile', 'FROM node:22\n');
-  let r = end(f, 'backend', ['apps/expense-api/src/limit.ts', 'nx.json']);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /2 file\(s\) changed/);
-  r = end(f, 'infrastructure', ['apps/expense-api/Dockerfile']);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /1 file\(s\) changed/);
-  r = end(f, 'frontend', ['apps/web/src/Limit.tsx']);
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /1 file\(s\) changed/);
+  for (const [stage, files] of [
+    ['backend', [['apps/expense-api/src/limit.ts', 'export const LIMIT = 1000;\n'], ['nx.json', '{"a":1}\n']]],
+    ['infrastructure', [['apps/expense-api/Dockerfile', 'FROM node:22\n']]],
+    ['frontend', [['apps/web/src/Limit.tsx', 'export const Limit = () => null;\n']]],
+  ]) {
+    begin(f, stage);
+    for (const [file, content] of files) f.write(file, content);
+    const r = end(f, stage, files.map(([file]) => file));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, new RegExp(`${files.length} file\\(s\\) changed`));
+  }
 });
 
-test('a file changed while stages worked together, and listed by none of them, stops the stage that ends last', () => {
-  const f = build(null).planned();
-  for (const s of ['backend', 'frontend']) begin(f, s);
+test('an unlisted changed file stops the current serialized stage', () => {
+  const f = build(null).planned(); begin(f, 'backend');
   f.write('src/users/users.service.ts', 'export const a = 1;\n');
-  f.write('src/app/page.tsx', 'export default () => null;\n');
-  f.write('src/shared/extra.ts', 'export const extra = 1;\n'); // no handoff lists it
-  let r = end(f, 'backend', ['src/users/users.service.ts']);
-  assert.equal(r.code, 0, `the other stage is still working and may list it: ${r.out}`);
-  r = end(f, 'frontend', ['src/app/page.tsx']);
+  f.write('src/shared/extra.ts', 'export const extra = 1;\n');
+  const r = end(f, 'backend', ['src/users/users.service.ts']);
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /the stage changed a file its handoff does not list under "changed": src\/shared\/extra\.ts[^\n]*Stage backend ran at the same time and does not list it either/);
+  assert.match(r.out, /does not list under "changed": src\/shared\/extra\.ts/);
 });
 
-test('a file changed before the other stage began is this stage\'s to list, not the other\'s', () => {
-  const f = build(null).planned();
-  begin(f, 'backend');
+test('a refused competing stage cannot take ownership of earlier unlisted changes', () => {
+  const f = build(null).planned(); begin(f, 'backend');
   f.write('src/shared/early.ts', 'export const early = 1;\n');
-  begin(f, 'frontend');
+  const refused = f.run('begin', 'frontend');
+  assert.notEqual(refused.code, 0); assert.match(refused.out, /still running/);
   f.write('src/users/users.service.ts', 'export const a = 1;\n');
   const r = end(f, 'backend', ['src/users/users.service.ts']);
   assert.notEqual(r.code, 0);
   assert.match(r.out, /does not list under "changed": src\/shared\/early\.ts/);
 });
 
-test('two stages that worked together may not both list one file', () => {
-  const f = build(null).planned();
-  for (const s of ['backend', 'frontend']) begin(f, s);
+test('serial stages can update the same approved file while retaining the preceding content', () => {
+  const f = build(null).planned(); begin(f, 'backend');
   f.write('src/shared/types.ts', 'export type A = 1;\n');
-  assert.equal(end(f, 'backend', ['src/shared/types.ts']).code, 0);
-  const r = end(f, 'frontend', ['src/shared/types.ts']);
-  assert.notEqual(r.code, 0);
-  assert.match(r.out, /two stages that ran at the same time both list one file under "changed": src\/shared\/types\.ts \(also listed by backend\)/);
+  let r = end(f, 'backend', ['src/shared/types.ts']); assert.equal(r.code, 0, r.out);
+  begin(f, 'frontend');
+  const prior = fs.readFileSync(f.file('src/shared/types.ts'), 'utf8');
+  f.write('src/shared/types.ts', prior + 'export type B = 2;\n');
+  r = end(f, 'frontend', ['src/shared/types.ts']); assert.equal(r.code, 0, r.out);
+  assert.equal(fs.readFileSync(f.file('src/shared/types.ts'), 'utf8'), 'export type A = 1;\nexport type B = 2;\n');
 });
 
 test('a reserved file changed by a route the hook does not read fails the stage of a role that does not own it', () => {
@@ -204,6 +199,7 @@ test('a run starts only at the top of one repository: a folder above several, or
   const below = at(f.file('apps/expense-api'));
   assert.notEqual(below.status, 0);
   assert.match(below.stderr, /This folder is not the top of a git repository: it is inside .*fx-\d+\. The team works from the top folder of one repository/);
+  assert.equal(fs.existsSync(f.file('apps/expense-api/.agent-team')), false, 'no lock directories in a nested start location');
   const parent = fs.mkdtempSync(path.join(TMP, 'parent-'));
   for (const name of ['api', 'web', 'group/mobile']) { fs.mkdirSync(path.join(parent, name), { recursive: true }); spawnSync('git', ['init', '-q'], { cwd: path.join(parent, name) }); }
   const above = at(parent);
@@ -212,6 +208,7 @@ test('a run starts only at the top of one repository: a folder above several, or
   assert.equal(fs.existsSync(path.join(parent, '.agent-team')), false, 'nothing was written there');
   const empty = fs.mkdtempSync(path.join(TMP, 'empty-'));
   assert.match(at(empty).stderr, /This folder is not a git repository, and this pack commits its work/);
+  assert.equal(fs.existsSync(path.join(empty, '.agent-team')), false, 'no lock directories outside a repository');
 });
 
 test('a path the project\'s policy file keeps for a role holds at the gate and at the end of a stage', () => {

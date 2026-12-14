@@ -1,0 +1,49 @@
+{
+  "models": [
+    {
+      "slug": "smsai-fixture-model",
+      "display_name": "SMSAI offline fixture",
+      "description": "Scripted local tool transport; no model execution.",
+      "default_reasoning_level": "low",
+      "supported_reasoning_levels": [
+        {
+          "effort": "low",
+          "description": "Fixture"
+        }
+      ],
+      "shell_type": "unified_exec",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 1,
+      "model_messages": {
+        "instructions_template": "Execute the scripted offline tool fixture."
+      },
+      "default_reasoning_summary": "none",
+      "support_verbosity": false,
+      "apply_patch_tool_type": "freeform",
+      "truncation_policy": {
+        "mode": "tokens",
+        "limit": 10000
+      },
+      "context_window": 100000,
+      "input_modalities": [
+        "text"
+      ],
+      "tool_mode": "direct",
+      "multi_agent_version": "v1",
+      "experimental_supported_tools": [],
+      "effective_context_window_percent": 95,
+      "include_skills_usage_instructions": false,
+      "include_plugin_usage_instructions": false,
+      "include_apps_usage_instructions": false,
+      "supports_image_detail_original": true,
+      "supports_search_tool": true,
+      "supports_experimental_context": false,
+      "use_responses_lite": true,
+      "supports_reasoning_effort_updates": true,
+      "node_repl_auto_review_required": true,
+      "node_repl_disabled": false,
+      "multi_agent_reasoning_effort": "xhigh"
+    }
+  ]
+}

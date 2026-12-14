@@ -1,8 +1,11 @@
 {
-  "name": "@shibinmariyan/enterprise-software-engineering-team",
+  "name": "@shibinmariyan/smsai",
   "version": "0.4.0",
-  "description": "A software engineering team plugin for Claude Code: requirements to a reviewed, tested local commit.",
+  "description": "The smsai software engineering team for Claude Code, Codex, GitHub Copilot (CLI and VS Code) and OpenCode: governed delivery from requirements to a reviewed, tested commit, with any model each host offers.",
   "license": "MIT",
+  "bin": {
+    "smsai": "bin/smsai.mjs"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/shibinmariyan/enterprise-software-engineering-team.git"
@@ -19,13 +22,23 @@
     "software-engineering",
     "code-review",
     "security-review",
-    "qa"
+    "qa",
+    "codex",
+    "github-copilot",
+    "opencode"
   ],
   "files": [
-    ".claude-plugin/plugin.json",
+    "bin/smsai.mjs",
+    "plugins/smsai/skills/smsai/SKILL.md",
+    "adapters",
+    ".claude-plugin",
     "agents",
     "skills",
     "hooks",
+    "docs/codex.md",
+    "docs/host-parity.md",
+    "docs/v0.5-usage.md",
+    "docs/design/records-folder.md",
     "PACK-README.md",
     "GOVERNANCE.md",
     "POLICY-LAYERS.md",

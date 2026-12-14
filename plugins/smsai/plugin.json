@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "smsai",
+  "version": "0.1.0",
+  "description": "Use JARVIS to turn a product idea or an existing codebase into an evidence-backed engineering brief.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "smsai",
+        "shortDescription": "Engineering project planning",
+        "longDescription": "For developers and small teams planning a new product or a change to existing software. JARVIS asks targeted questions, cites available evidence, and returns a brief with a first deliverable, acceptance criteria, and open decisions. This planning edition does not edit projects, run tests, or approve or execute delivery.",
+        "developerName": "smsai maintainers",
+        "category": "Developer Tools",
+        "composerIcon": "./assets/smsai.svg",
+        "logo": "./assets/smsai.svg",
+        "defaultPrompt": [
+          "Help me turn a product idea into the first testable feature.",
+          "Map what this application already does and identify gaps against my requirements."
+        ]
+      }
+    }
+  }
+}

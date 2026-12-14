@@ -99,8 +99,8 @@ Categories: `database`, `delete-outside-scope`, `deploy`, `local-write`, `networ
 Run these in a terminal, in the project folder. `<pack>` is where the plugin is installed.
 
 ```
-node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs show
-node <pack>/skills/enterprise-software-engineering-team/scripts/policy-layers.mjs approve
+node <pack>/skills/smsai/scripts/policy-layers.mjs show
+node <pack>/skills/smsai/scripts/policy-layers.mjs approve
 ```
 
 - `show` prints the three file locations, every change in effect and which file made it, every request still waiting, and every problem.

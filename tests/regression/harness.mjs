@@ -19,6 +19,7 @@ fs.mkdirSync(HOME);
 export const HOOK = path.join(PACK, 'hooks', 'policy.mjs');
 export const RUN = path.join(PACK, 'skills', NAME, 'scripts', 'run.mjs');
 export const VERIFY = path.join(PACK, 'skills', NAME, 'scripts', 'verify.mjs');
+export const STATE_NAMESPACE = JSON.parse(fs.readFileSync(path.join(path.dirname(RUN), 'run-config.json'), 'utf8')).pack;
 
 const git = (cwd, ...args) => {
   const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
@@ -79,7 +80,7 @@ class Project {
   constructor(dir) {
     this.dir = dir;
     // CLAUDECODE is emptied: the suite itself may run inside an agent session, and `run()` stands for the user's own terminal.
-    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, CLAUDECODE: '', AGENT_TEAM_RECORDS: path.join(TMP, 'no-records'), AGENT_TEAM_STATE: path.join(TMP, 'state') };
+    this.env = { ...process.env, HOME, CLAUDE_PROJECT_DIR: dir, CLAUDECODE: '', CODEX_THREAD_ID: '', AGENT_TEAM_RECORDS: path.join(TMP, 'no-records'), AGENT_TEAM_STATE: path.join(TMP, 'state') };
   }
 
   /**
@@ -88,7 +89,7 @@ class Project {
    * The host sends the second event after every call that ran, so the harness does too.
    */
   hook(caller, tool, input, effect) {
-    const payload = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, cwd: this.dir, tool_use_id: `call-${++calls}` };
+    const payload = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, cwd: this.dir, session_id: 'fixture-session', ...(caller !== 'main' ? { agent_id: `fixture-${caller}` } : {}), tool_use_id: `call-${++calls}` };
     if (caller !== 'main') payload.agent_type = `${NAME}:${caller}`;
     const send = (p) => spawnSync('node', [HOOK], { input: JSON.stringify(p), env: this.env, encoding: 'utf8' });
     const r = send(payload);
@@ -128,12 +129,12 @@ class Project {
   write(rel, text) { put(this.dir, rel, text); }
 
   get runDir() {
-    const base = path.join(this.dir, '.agent-team', 'runs', NAME);
+    const base = path.join(this.dir, '.agent-team', 'runs', STATE_NAMESPACE);
     return path.join(base, fs.readFileSync(path.join(base, 'ACTIVE'), 'utf8').trim());
   }
 
   /** Where the user's approvals and skips of the active run are kept: outside the project. */
-  get decided() { return stateDirOf(this.dir, NAME, path.basename(this.runDir)); }
+  get decided() { return stateDirOf(this.dir, STATE_NAMESPACE, path.basename(this.runDir)); }
 
   /** The stage's role writes its inbox file with the Write tool, as a real role does. */
   inbox(stage, extra = {}) {

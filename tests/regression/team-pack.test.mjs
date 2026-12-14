@@ -75,29 +75,40 @@ test('F4 a role may not use a command substitution, and is refused, not asked', 
 test('A16 herbie may run the project tests', () => passed(p.bash('herbie', 'npm test --prefix backend')));
 test('B1 herbie may read a project file with the Read tool', () => passed(p.hook('herbie', 'Read', { file_path: p.file('backend/src/approvals/approval.service.js') })));
 test('B2 herbie may search the code', () => passed(p.bash('herbie', 'grep -rn status backend/src')));
-test('B5 karen may run a filtered test', () => passed(p.bash('karen', 'npm test -- --testPathPattern=approvals')));
+// Permission matrices use a valid active assignment for each code-writing role.
+const codeFixtures = new Map([['herbie', p]]);
+function codeFixture(role) {
+  if (codeFixtures.has(role)) return codeFixtures.get(role);
+  const f = project(); f.must('start', '--models', 'sonnet');
+  f.must('skip', 'onboarding', 'requirements', 'design', 'db-assessment', 'db-design', 'db-alignment', 'db-review', '--by', 'Sam', '--why', 'fixture');
+  if (role === 'karen') f.must('begin', 'test-plan');
+  else { f.planned(); f.must('begin', role === 'friday' ? 'frontend' : 'infrastructure'); }
+  codeFixtures.set(role, f); return f;
+}
+test('B5 karen may run a filtered test', () => passed(codeFixture('karen').bash('karen', 'npm test -- --testPathPattern=approvals')));
 test('A17 a role that writes code is not held to folders: any layout is written, and the fixed limits still hold', () => {
   for (const file of ['apps/expense-api/src/limit.ts', 'src/users/users.service.ts', 'app/main.py', 'orders/views.py', 'libs/shared/src/index.ts', 'tsconfig.json'])
-    for (const role of ['herbie', 'friday', 'dum-e']) passed(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
+    for (const role of ['herbie', 'friday', 'dum-e']) { const f = codeFixture(role); passed(f.hook(role, 'Write', { file_path: f.file(file), content: 'x' })); }
   assert.notEqual(p.hook('herbie', 'Write', { file_path: p.file('../outside/x.ts'), content: 'x' }).decision, 'pass', 'outside the project is still asked about');
   denied(p.hook('herbie', 'Write', { file_path: p.file('.env'), content: 'x' }));
   denied(p.hook('herbie', 'Write', { file_path: p.file('.claude/settings.json'), content: 'x' }));
 });
 test('A17d karen, who gives the QA verdict, writes test files in any layout and no application code, with a file tool or through the shell', () => {
+  const f = codeFixture('karen');
   const OUT = /is outside this role's write paths/;
   for (const file of ['apps/expense-api/src/limit.ts', 'src/users/users.service.ts', 'app/main.py', 'orders/views.py', 'libs/shared/src/index.ts', 'tsconfig.json', 'package.json', 'src/testing.ts', 'src/latest/index.ts'])
-    denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' }), OUT);
+    denied(f.hook('karen', 'Write', { file_path: f.file(file), content: 'x' }), OUT);
   for (const file of ['e2e/claims.spec.ts', 'apps/expense-api/test/app.e2e-spec.ts', 'apps/web/src/Limit.test.tsx', 'src/users/users.service.spec.ts', 'tests/api/test_claims.py', 'orders/tests/test_views.py', 'pkg/limit/limit_test.go', 'src/__tests__/limit.js', 'cypress/e2e/claims.cy.ts', 'playwright.config.ts', 'conftest.py'])
-    passed(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' }));
-  denied(p.bash('karen', 'echo x > src/users/users.service.ts'), OUT);
-  denied(p.bash('karen', "sed -i 's/a/b/' app/main.py"), OUT);
+    passed(f.hook('karen', 'Write', { file_path: f.file(file), content: 'x' }));
+  denied(f.bash('karen', 'echo x > src/users/users.service.ts'), OUT);
+  denied(f.bash('karen', "sed -i 's/a/b/' app/main.py"), OUT);
 });
 const KEPT = /Only dum-e writes it/;
 test('A17b pipeline, container and deployment files are written by dum-e only, wherever they sit', () => {
   for (const file of ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.gitlab-ci.yml', 'Jenkinsfile', 'services/api/Jenkinsfile', 'azure-pipelines.yml', '.circleci/config.yml', 'Dockerfile', 'apps/api/Dockerfile', 'apps/api/Dockerfile.prod', 'compose.yaml', 'apps/api/docker-compose.dev.yml', 'infra/main.tf', 'modules/vpc/main.tf', 'k8s/api.yaml', 'charts/api/values.yaml', '.husky/pre-commit', 'docs/deployment/EXP-7.md']) {
     for (const role of ['herbie', 'friday']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), KEPT);
     denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' })); // refused already as outside her test files
-    passed(p.hook('dum-e', 'Write', { file_path: p.file(file), content: 'x' }));
+    const f = codeFixture('dum-e'); passed(f.hook('dum-e', 'Write', { file_path: f.file(file), content: 'x' }));
   }
   for (const command of ['echo x > .github/workflows/ci.yml', "sed -i 's/a/b/' apps/api/Dockerfile", 'rm -r infra', 'cp a.yml k8s/api.yaml', 'touch .husky/pre-commit']) denied(p.bash('herbie', command), KEPT);
   // An ordinary YAML or config file is not a pipeline file: a developer writes it.
@@ -107,7 +118,8 @@ test('A17c each role\'s documents stay its own, and no role writes the pack\'s r
   for (const [file, owner] of [['docs/prd/EXP-7.md', 'griot'], ['docs/lld/EXP-7.md', 'vision'], ['docs/adr/0001.md', 'vision'], ['docs/database/EXP-7.md', 'jocasta'], ['docs/security/EXP-7.md', 'edith'], ['docs/changes/EXP-7/plan.md', 'vision'], ['docs/test/EXP-7.md', 'karen'], ['docs/changes/EXP-7/results.md', 'karen']]) {
     for (const role of ['herbie', 'friday', 'dum-e']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }), new RegExp(`Only ${owner} writes it`));
     if (owner !== 'karen') denied(p.hook('karen', 'Write', { file_path: p.file(file), content: 'x' })); // refused already as outside her test files
-    passed(p.hook(owner, 'Write', { file_path: p.file(file), content: 'x' }));
+    const f = owner === 'karen' ? codeFixture(owner) : p;
+    passed(f.hook(owner, 'Write', { file_path: f.file(file), content: 'x' }));
   }
   for (const file of ['docs/INDEX.md', 'docs/changes/INDEX.md', 'docs/changes/EXP-7/record.md', 'docs/api/orders.md', 'node_modules/left-pad/index.js', 'apps/api/node_modules/x/index.js', '.engram/graph.json', '.docs-cache/x.md', '.vscode/tasks.json', '.agent-team/records/TRACKER.md'])
     for (const role of ['herbie', 'friday', 'karen', 'dum-e']) denied(p.hook(role, 'Write', { file_path: p.file(file), content: 'x' }));
@@ -215,6 +227,26 @@ test('F6 `run.mjs commit` refuses before qa has passed', () => {
   assert.notEqual(r.code, 0);
   assert.match(r.out, /receipt|has not passed/);
 });
+test('commit refuses developer edits made after security review, even when QA passed afterward', () => {
+  const f = project().start().planned().stage('backend').stage('security-review');
+  const file = 'backend/src/approvals/limit.js';
+  f.write(file, 'module.exports = { LIMIT: 1200 };\n');
+  f.stage('qa').note('commit-msg.md', MESSAGE);
+  const head = f.sh('git rev-parse HEAD');
+  const result = f.run('commit');
+  assert.equal(result.code, 1);
+  assert.match(result.out, /developer files changed after security review: backend\/src\/approvals\/limit\.js/);
+  assert.equal(f.sh('git rev-parse HEAD'), head);
+  assert.equal(f.sh('git diff --cached --name-only'), '');
+});
+test('commit refuses edits to a deliverable after QA', () => {
+  const f = ready().note('commit-msg.md', MESSAGE);
+  f.write('docs/test/EXP-7.md', '# Changed after QA\n');
+  const result = f.run('commit');
+  assert.equal(result.code, 1);
+  assert.match(result.out, /files changed after QA: docs\/test\/EXP-7\.md/);
+  assert.equal(f.sh('git diff --cached --name-only'), '');
+});
 test('F6 `run.mjs commit` refuses on a protected branch', () => {
   const f = ready();
   f.sh('git checkout -q main');
@@ -303,6 +335,15 @@ test('F9 a reason with commas, slashes, brackets and quotes reaches the run reco
   assert.equal(JSON.parse(fs.readFileSync(path.join(f.decided, 'skips.json'), 'utf8')).design.why, REASON);
   assert.equal(fs.existsSync(path.join(f.runDir, 'notes', 'skip.md')), false);
   assert.match(f.run('skip', 'frontend', '--by', 'Sam').out, /Write the reason/);
+});
+test('F9 one skip of several stages gives each stage its own line of the reason file, and the rest the whole text', () => {
+  const f = project();
+  f.must('start', '--models', 'sonnet');
+  const text = 'design: No new interface.\n- db-design: No storage change.\nShared context for the others.';
+  f.note('notes/skip.md', `${text}\n`);
+  assert.equal(f.run('skip', 'design', 'db-design', 'frontend', '--by', 'Sam').code, 0);
+  const skips = JSON.parse(fs.readFileSync(path.join(f.decided, 'skips.json'), 'utf8'));
+  assert.deepEqual([skips.design.why, skips['db-design'].why, skips.frontend.why], ['No new interface.', 'No storage change.', text]);
 });
 test('F9 a flag takes its text from a note in the same way', () => {
   const f = project().start();
@@ -471,6 +512,8 @@ test('review: a run with no receipt of the reviewing stage is not accepted, and 
 test('review: a review that no call of the reviewer\'s own agent stands behind is not accepted and is not committed', () => {
   const f = project().start().planned().stage('backend');
   f.must('begin', REVIEW);
+  // A nonempty attempt window still cannot substitute the orchestrator for the reviewer.
+  f.hook('orchestrator', 'Read', { file_path: f.file('backend/package.json') });
   // The verdict is written with no tool call by the reviewer: the orchestrator, or anyone, wrote it.
   fs.writeFileSync(path.join(f.runDir, 'inbox', `${REVIEW}.json`), JSON.stringify({ changed: [], verdict: 'pass', findings: [], covered: ['A01'], notRun: [], owasp: [], notVerified: [] }));
   // A file that appears in the run folder with no call of the pack's hook behind it is found first: the stage does not end.
@@ -481,7 +524,7 @@ test('review: a review that no call of the reviewer\'s own agent stands behind i
   f.must('end', REVIEW);
   f.stage('qa');
   const r = f.run('accept');
-  assert.equal(r.code, 1); assert.match(r.out, /no tool call by edith: the role's work was not done by its own agent/);
+  assert.equal(r.code, 1); assert.match(r.out, /no successful identified tool call by edith.*own agent/);
   f.note('commit-msg.md', MESSAGE);
   const c = f.run('commit');
   assert.equal(c.code, 1, c.out); assert.match(c.out, /edith/);

@@ -1,0 +1,16 @@
+{
+  "name": "smsai-local",
+  "plugins": [
+    {
+      "name": "smsai",
+      "source": {
+        "source": "local",
+        "path": "./plugins/smsai"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+    }
+  ]
+}

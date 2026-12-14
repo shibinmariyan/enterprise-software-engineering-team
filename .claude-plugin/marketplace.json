@@ -1,13 +1,13 @@
 {
-  "name": "enterprise-software-engineering-team",
+  "name": "smsai",
   "owner": {
-    "name": "enterprise-software-engineering-team maintainers",
+    "name": "smsai maintainers",
     "url": "https://github.com/shibinmariyan/enterprise-software-engineering-team"
   },
   "description": "A nine-member software engineering team for Claude Code: one request goes from requirements to a security-reviewed, tested commit on a local task branch.",
   "plugins": [
     {
-      "name": "enterprise-software-engineering-team",
+      "name": "smsai",
       "source": "./",
       "description": "JARVIS, the orchestrator of a software engineering team, takes one development request from requirements through architecture, database design, implementation, security review and QA to a reviewed, tested commit on a local task branch. Use when the user asks the team to build, change or fix code in a project.",
       "category": "development",

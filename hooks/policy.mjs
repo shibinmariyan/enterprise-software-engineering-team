@@ -9,7 +9,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verify, baseline, mark, busy, hadToken, readActive, setActive, clearActive } from './protect.mjs';
 import { makeClassifier, segments, normalise, pathWords, couldBe, hasSubstitution, writeTargets } from './classify.mjs';
-import { effective, mergedPolicy, viewOfPolicy, PROJECT_FILE } from '../skills/enterprise-software-engineering-team/scripts/policy-layers.mjs';
+import { effective, mergedPolicy, viewOfPolicy, PROJECT_FILE } from '../skills/smsai/scripts/policy-layers.mjs';
+import { INTERNAL_TOOLS } from './tool-names.mjs';
+import { lifecyclePending, readLifecycle, finishLifecycle } from '../skills/smsai/scripts/lifecycle-transaction.mjs';
+import { acquireRunnerLock } from '../skills/smsai/scripts/runner-lock.mjs';
+import { flushTicketOutbox } from '../skills/smsai/scripts/ticket-outbox.mjs';
+import { stageTransitionPending } from '../skills/smsai/scripts/stage-transaction.mjs';
 
 const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'NotebookRead']);
 const EDIT_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
@@ -17,8 +22,17 @@ const SPAWN_TOOLS = new Set(['Agent', 'Task']);
 const TIERS = ['fable', 'opus', 'sonnet', 'haiku'];
 const ORDER = ['allowed', 'gated', 'forbidden'];
 
-const say = (decision, reason) => {
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: decision, permissionDecisionReason: reason } }));
+function teamRole(policy, type) {
+  if (typeof type !== 'string') return null;
+  const colon = type.indexOf(':');
+  if (colon === -1) return null;
+  const namespace = type.slice(0, colon);
+  // Keep recognizing the previous plugin's role IDs during upgrades.
+  return namespace === policy.pluginId || namespace === policy.pack ? type.slice(colon + 1) : null;
+}
+
+const say = (decision, reason, event = 'PreToolUse') => {
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, permissionDecision: decision, permissionDecisionReason: reason } }));
 };
 
 export function globToRegExp(glob) {
@@ -37,7 +51,7 @@ export function globToRegExp(glob) {
 // A git call that sets a setting or an identity: `git config` that is not a plain read, `git -c`, or an identity variable.
 const GIT_SETS = /(^|[\s;&|(])git(\s+(-C\s+\S+|--?[A-Za-z][\w-]*(=\S+)?))*\s+config(?=\s|$)(?![^;&|]*\s(--get(-all|-regexp)?|--list|-l)(\s|$))|(^|[\s;&|(])git(\s+-C\s+\S+)*\s+-c(\s|$)|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=/;
 // The user's instruction files. Any member may read them; none may change, move or delete them (D61).
-const CLAUDE_FILE = /(^|[\s/=>:])CLAUDE(\.local)?\.md(\s|$)/i;
+const CLAUDE_FILE = /(^|[\s/=>:])(CLAUDE(\.local)?|AGENTS(\.override)?)\.md(\s|$)/i;
 const READS_ONLY = /^(cat|head|tail|grep|egrep|fgrep|rg|wc|ls|stat|file|diff|cmp|less|more|git (log|show|diff|status|blame))(\s|$)/;
 const CLAUDE_DIR = /(^|\/)\.claude(\/|$)/;
 // During a run the main session's shell is a short list (D67): reading, and the git commands the stages name. The run script is checked apart.
@@ -56,12 +70,13 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   const tool = String(input.tool_name || '');
   const args = input.tool_input || {};
   const type = input.agent_type;
+  const role = teamRole(policy, type);
   let caller;
   if (type === undefined || type === null || type === '') {
     if (!run) return null; // the user's own session, with no run of this pack going on
     caller = 'orchestrator';
-  } else if (String(type).startsWith(`${policy.pack}:`)) {
-    caller = String(type).slice(policy.pack.length + 1);
+  } else if (role !== null) {
+    caller = role;
   } else if (run) caller = 'orchestrator'; // some other agent, started while a run of this pack is active: the orchestrator's limits apply
   else return null; // another plugin's agent, and no run of this pack
   const who = policy.callers[caller];
@@ -69,6 +84,18 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
 
   const cats = new Set();
   const deny = (reason) => ({ decision: 'deny', reason, categories: [...cats].sort(), caller });
+  // A running code-writing stage owns the mutation window. Reads remain available
+  // to other specialists. Legacy overlapping runs must be resolved before more writes.
+  const writesCode = (name) => name !== 'orchestrator' &&
+    (policy.callers[name]?.writePaths || []).some((g) => !g.startsWith('docs/'));
+  const codeWindowProblem = () => {
+    if (!run || !policy.handoffs || !writesCode(caller)) return null;
+    const active = Object.entries(policy.handoffs).filter(([id, h]) =>
+      writesCode(h.role) && state?.stages?.[id]?.status === 'running');
+    if (active.length !== 1 || active[0][1].role !== caller)
+      return 'Only the role of the single running code-writing stage may mutate files. End or recover the current stage before starting another.';
+    return null;
+  };
   const rel = (p) => path.relative(projectDir, real(path.resolve(projectDir, String(p)))).split(path.sep).join('/');
   const any = (list, s) => list.some((p) => new RegExp(p, 'i').test(s));
   const runBase = `.agent-team/runs/${policy.pack}/`;
@@ -121,17 +148,19 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   if (SPAWN_TOOLS.has(tool)) {
     if (caller !== 'orchestrator') return deny('A role may not start another agent.');
     // Model levels (D55): during a run, a role of this pack starts only on the tier the run script worked out for it.
-    const target = String(args.subagent_type || '');
-    if (policy.models && run && target.startsWith(`${policy.pack}:`)) {
-      const role = target.slice(policy.pack.length + 1), table = state?.models;
+    const role = teamRole(policy, args.subagent_type);
+    if (policy.models && run && role !== null) {
+      const table = state?.models;
       if (!table) return deny('No model table for this run. Run the run script\'s `models` command with your own tier first, then start the role.');
       const want = Object.hasOwn(table, role) ? table[role] : null;
       if (!TIERS.includes(want)) return deny(`The model table of this run has no tier for "${role}".`);
-      const asked = TIERS.find((t) => String(args.model || '').toLowerCase().includes(t));
+      const model = typeof args.model === 'string' ? args.model.toLowerCase() : '';
+      const asked = TIERS.includes(model) ? model : undefined;
       if (!asked) return deny(`Start "${role}" with \`model\` set to \`${want}\`, the tier the run's model table gives it. A role is never started without one.`);
       if (asked !== want) return deny(`Start "${role}" with \`model\` set to \`${want}\`, the tier the run's model table gives it, not \`${asked}\`.`);
     }
-    return null;
+    // Return an audit decision for team dispatch. Pass still emits no permission override.
+    return run && role !== null ? { decision: 'pass', reason: '', categories: ['dispatch'], caller } : null;
   }
   if (READ_TOOLS.has(tool)) {
     cats.add('read');
@@ -164,6 +193,8 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
         if (!policy.handoffs) return deny('A role does not write in the run folder. It returns its result, and the orchestrator saves it.');
         if (!(h && h.role === caller && state?.stages?.[m[2]]?.status === 'running')) return deny('A role writes one file in the run folder: the inbox file of its own stage, at the path the orchestrator gave it, while that stage is running.');
         if (tool !== 'Write') return deny('Write the inbox file whole, with the Write tool.');
+        const problem = codeWindowProblem();
+        if (problem) return deny(problem);
         return { decision: 'pass', reason: '', categories: ['handoff'], caller };
       }
       if (policy.handoffs && /\/(inbox|handoffs)\//.test(inside)) return deny('A stage\'s handoff is written by its role into the inbox and copied by the run script, never by the orchestrator. If it is missing or wrong, begin the stage again.');
@@ -202,7 +233,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     if (caller !== 'orchestrator' && hasSubstitution(String(args.command ?? ''))) return deny('A role\'s shell command may not hold a command substitution (`$(...)` or backticks): the hook cannot read what it would give. Run the inner command on its own first, then use its result.');
     if (touchesRun && /\bfiles\s+allow\b/.test(plain)) return deny('`files allow` is the user\'s alone, run in a terminal. Tell the user which file the role needs and why, show the exact command, and wait.');
     // An approval, and leaving a stage out, are the user's decisions. The main session never records one (F3).
-    const own = /run\.mjs\s+(approve|skip|prune|allow-unsandboxed)(\s|$)/.exec(plain);
+    const own = /run\.mjs\s+(approve|skip|prune|allow-unsandboxed|recover-stage|recover-run|sync-tickets)(\s|$)/.exec(plain);
     if (touchesRun && own) return deny(`\`${own[1]}\` is the user's alone, run in a terminal. Show the user what is to be decided and the exact command, and wait. Do not run it for them, whatever they said in the chat.`);
     if (touchesRun && /\bclear-tamper\b/.test(plain)) return deny('`clear-tamper` is the user\'s alone, run in a terminal. Show the user what the run script printed and the exact command, and wait.');
     if (touchesRun && /\baccept\b[^;|&]*--allow\b/.test(plain)) return deny('`accept --allow` is the user\'s alone, run in a terminal. Show the user the file\'s diff and the exact command, and wait.');
@@ -225,7 +256,7 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
     }
     for (const seg of segments(shown)) {
       const n = normalise(seg).text;
-      if (CLAUDE_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny('`CLAUDE.md` and `CLAUDE.local.md` are the user\'s. No member of the team changes, moves or deletes them.');
+      if (CLAUDE_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny('`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` and `AGENTS.override.md` are the user\'s. No member of the team changes, moves or deletes them.');
       if (LAYER_FILE.test(n) && (!READS_ONLY.test(n) || />/.test(seg))) return deny(LAYER_TEXT);
     }
     if (policy.commit && GIT_SETS.test(plain)) return deny('Git settings and the commit identity are the user\'s. Do not set or pass them. If a commit fails because no identity is set, stop and tell the user.');
@@ -258,11 +289,16 @@ export function decide(policy, input, projectDir, run, real = (p) => p, state = 
   } else if (tool === 'WebFetch' || tool === 'WebSearch' || tool.startsWith('mcp__')) {
     if (caller !== 'orchestrator') return deny(`${tool} is not a declared tool of this pack.`);
     cats.add('network');
-  } else return null;
+  } else if (INTERNAL_TOOLS.has(tool)) return null;
+  else return deny(`smsai does not govern the tool "${tool}". Use a declared file, shell or agent tool instead.`);
 
   return finish('allowed', '');
 
   function finish(floor, why) {
+    if (cats.has('local-write') || cats.has('package-install') || (tool === 'Bash' && floor !== 'allowed')) {
+      const problem = codeWindowProblem();
+      if (problem) return deny(problem);
+    }
     let level = floor, worst = '';
     for (const c of cats) {
       const l = who.levels[c] ?? 'forbidden';
@@ -323,18 +359,46 @@ function branchOf(projectDir) {
 }
 
 function main() {
+  // Trusted effect controllers require a positive acknowledgement; native
+  // hook callers keep the existing silent-on-pass response contract.
+  const explicitPass = process.argv.includes('--explicit-pass');
   let input, policy;
+  const respond = (decision, reason) => say(decision, reason, explicitPass ? input?.hook_event_name : undefined);
+  const acknowledge = () => { if (explicitPass) respond('pass', 'Policy processing completed.'); };
   try {
     input = JSON.parse(fs.readFileSync(0, 'utf8'));
     policy = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'policy.json'), 'utf8'));
     if (!input || typeof input !== 'object' || typeof input.tool_name !== 'string') throw new Error('no tool name');
   } catch (e) {
-    say('deny', `The policy hook could not read its input or its policy, so it blocks the call: ${e.message}`);
+    respond('deny', `The policy hook could not read its input or its policy, so it blocks the call: ${e.message}`);
     return;
   }
   try {
     const projectDir = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
     const runsDir = path.join(projectDir, '.agent-team', 'runs', policy.pack);
+    if (lifecyclePending(runsDir)) {
+      const event = input.hook_event_name || 'PreToolUse';
+      if (event === 'PreToolUse') { respond('deny', 'An interrupted run lifecycle is pending. Inspect lifecycle-transition.json and run recover-run in your own terminal.'); return; }
+      const release = acquireRunnerLock(projectDir, 'hook-finish-lifecycle');
+      try {
+      const journal = readLifecycle(runsDir);
+      const role = teamRole(policy, input.agent_type);
+      const command = String(input.tool_input?.command ?? '');
+      if (role !== null || input.tool_name !== 'Bash' || /run\.mjs\s+(start|accept|abort)(?:\s|$)/.exec(command)?.[1] !== journal.operation) return;
+      if (journal.operation !== 'start' && !hadToken(projectDir, policy.pack, journal.id, input.tool_use_id)) return;
+        const finalized = finishLifecycle(runsDir, id => {
+          const noted = readActive(projectDir, policy.pack);
+          if (noted && noted.run !== journal.id) throw new Error('External active note belongs to another run.');
+          return id ? setActive(projectDir, policy.pack, id) : clearActive(projectDir, policy.pack);
+        });
+        if (!finalized) throw new Error('Lifecycle mirror failed; journal retained for recover-run.');
+        busy(projectDir, policy.pack, journal.id, input.tool_use_id, null);
+        baseline(projectDir, policy.pack, journal.id);
+        flushTicketOutbox(projectDir, path.join(runsDir, journal.id));
+        baseline(projectDir, policy.pack, journal.id);
+      } finally { release(); }
+      return;
+    }
     let run = null;
     try { run = fs.readFileSync(path.join(runsDir, 'ACTIVE'), 'utf8').trim() || null; } catch (e) { if (e.code !== 'ENOENT') throw e; }
     if (run && !/^[A-Za-z0-9-]+$/.test(run)) throw new Error('bad run id');
@@ -344,6 +408,10 @@ function main() {
     if ((policy.commit || policy.handoffs) && run && !mismatch) {
       // A run record that cannot be read blocks the call, like any other failure here.
       const record = JSON.parse(fs.readFileSync(path.join(runsDir, run, 'run.json'), 'utf8'));
+      if (record.status !== 'active' && (input.hook_event_name || 'PreToolUse') === 'PreToolUse') {
+        respond('deny', `Run ${run} is ${record.status}; ordinary tool calls are refused. Inspect status in your own terminal and reconcile the retained active marker.`);
+        return;
+      }
       state = { stages: record.stages || {}, approvedFiles: record.approvedFiles || null, ...(policy.commit ? { branch: branchOf(projectDir) } : {}) };
     }
     if (policy.models && run && !mismatch) {
@@ -360,7 +428,8 @@ function main() {
     const event = input.hook_event_name || 'PreToolUse';
     const watched = input.tool_name === 'Bash' || EDIT_TOOLS.has(input.tool_name);
     const callId = input.tool_use_id || crypto.createHash('sha256').update(JSON.stringify(input.tool_input ?? null)).digest('hex').slice(0, 24);
-    const isRole = typeof input.agent_type === 'string' && input.agent_type.startsWith(`${policy.pack}:`);
+    const role = teamRole(policy, input.agent_type);
+    const isRole = role !== null;
     const found = (files, by) => {
       if (!mark(projectDir, policy.pack, run, files, by)) return;
       audit(path.join(runsDir, run), { time: new Date().toISOString(), caller: by, tool: 'tamper-check', categories: [], decision: 'tampered', files: files.slice(0, 50) });
@@ -374,29 +443,43 @@ function main() {
         if (ended && hadToken(projectDir, policy.pack, noted.run, callId)) { busy(projectDir, policy.pack, noted.run, callId, null); clearActive(projectDir, policy.pack); }
         return;
       }
-      const who = isRole ? input.agent_type.slice(policy.pack.length + 1) : 'orchestrator', file = `.agent-team/runs/${policy.pack}/ACTIVE`;
+      const who = role ?? 'orchestrator', file = `.agent-team/runs/${policy.pack}/ACTIVE`;
       if (mark(projectDir, policy.pack, noted.run, [file], who) && fs.existsSync(path.join(runsDir, noted.run, 'log'))) {
         try { audit(path.join(runsDir, noted.run), { time: new Date().toISOString(), caller: who, tool: 'tamper-check', categories: [], decision: 'tampered', files: [file] }); } catch { /* the run folder is gone */ }
       }
-      say('deny', `Run ${noted.run} is noted as active, and ${file} ${run ? `now names ${run}` : 'is gone'}. Only the pack's run script changes that file, so the run is marked as tampered and every call is refused. Stop and tell the user. The user runs \`clear-tamper\` with the pack's run script, in a terminal of their own.`);
+      respond('deny', `Run ${noted.run} is noted as active, and ${file} ${run ? `now names ${run}` : 'is gone'}. Only the pack's run script changes that file, so the run is marked as tampered and every call is refused. Stop and tell the user. The user runs \`clear-tamper\` with the pack's run script, in a terminal of their own.`);
       return;
     }
     if (event !== 'PreToolUse') {
       if (run && !noted && !isRole) setActive(projectDir, policy.pack, run);
       if (!run || !watched) return;
-      const who = isRole ? input.agent_type.slice(policy.pack.length + 1) : 'orchestrator';
+      const who = role ?? 'orchestrator';
       if (hadToken(projectDir, policy.pack, run, callId)) {
         // A call that was allowed to change the files has ended: the record is brought up to date, unless the files had
         // already been changed by something else. A change made by another call during this one is not told apart.
         const before = verify(projectDir, policy.pack, run);
+        if (explicitPass && before.state !== 'ok') {
+          if (before.state === 'tampered' && !before.marked) found(before.files, who);
+          respond('deny', 'Completion integrity check failed; protected record is missing, unreadable or unresolved.');
+          return;
+        }
         const left = busy(projectDir, policy.pack, run, callId, null);
-        if (before.state === 'tampered') { if (!before.marked) found(before.files, who); } else if (!left.some((t) => t.kind === 'main')) baseline(projectDir, policy.pack, run);
+        if (before.state === 'tampered') { if (!before.marked) found(before.files, who); if (explicitPass) respond('deny', 'Completion integrity check failed.'); }
+        else {
+          const saved = !left.some((t) => t.kind === 'main') && baseline(projectDir, policy.pack, run);
+          if (explicitPass && !saved) respond('deny', 'Completion integrity bookkeeping did not complete.');
+          else acknowledge();
+        }
         return;
       }
       const v = verify(projectDir, policy.pack, run);
       if (v.state === 'tampered' && !v.marked) found(v.files, who);
       // The first record of a run that the main session started inside the sandbox, where the run script cannot write it.
-      if (v.state === 'none' && !isRole) baseline(projectDir, policy.pack, run);
+      const initialized = !explicitPass && v.state === 'none' && !isRole && baseline(projectDir, policy.pack, run);
+      if (explicitPass) {
+        if (v.state !== 'ok' && !initialized) respond('deny', 'Completion integrity check failed.');
+        else acknowledge();
+      }
       return;
     }
     // The policy layers: the organisation's file, the project's file and the user's approvals, applied over the pack's own policy.
@@ -406,25 +489,46 @@ function main() {
     let d;
     if (eff.problems.length) {
       d = decide(policy, ...args);
+      if (!d && (run || isRole)) d = { caller: role ?? 'orchestrator', categories: [] };
       if (d) d = { ...d, decision: 'deny', reason: `A policy layer file has a problem, so ${policy.pack} blocks the call until the user fixes it: ${eff.problems.slice(0, 3).join(' | ')}${eff.problems.length > 3 ? ` | and ${eff.problems.length - 3} more` : ''}. The run script's \`policy\` command lists all of it.` };
     } else d = decide(mergedPolicy(policy, eff), ...args);
+    // Check every pre-call, including reads, dispatch and internal tools that return no policy decision.
+    // Detecting tamper must refuse this call before the host executes its effect.
+    if (run) {
+      const v = verify(projectDir, policy.pack, run);
+      if (v.state === 'tampered' || v.state === 'none') {
+        const caller = d?.caller ?? role ?? 'orchestrator';
+        if (v.state === 'tampered' && !v.marked) found(v.files, caller);
+        d = { caller, categories: d?.categories ?? [], decision: 'deny', reason: `${d?.decision === 'deny' ? `${d.reason} ` : ''}${v.state === 'tampered'
+          ? 'The run has unresolved integrity or completion-hook failures. This call is blocked; stop and tell the user to reconcile the run.'
+          : 'The record of this run\'s protected files is missing or unreadable. This call is blocked; stop and tell the user to reconcile the run.'}` };
+      }
+      if (stageTransitionPending(path.join(runsDir, run))) d = { caller: d?.caller ?? role ?? 'orchestrator', categories: d?.categories ?? [], decision: 'deny', reason: 'An interrupted stage or approval transition is pending. This call is blocked; the user must inspect and recover the transition in their own terminal.' };
+    }
     if (!d) return;
     if (run && watched && d.decision !== 'deny') {
-      const v = verify(projectDir, policy.pack, run);
-      if (v.state === 'tampered') { if (!v.marked) found(v.files, d.caller); }
-      else if (d.caller === 'orchestrator') busy(projectDir, policy.pack, run, callId, { kind: 'main' });
+      if (d.caller === 'orchestrator') busy(projectDir, policy.pack, run, callId, { kind: 'main' });
       else if (d.categories.includes('handoff')) busy(projectDir, policy.pack, run, callId, { kind: 'file', file: path.relative(projectDir, realParent(path.resolve(projectDir, String(input.tool_input?.file_path ?? '')))).split(path.sep).join('/') });
     }
     if (run) {
+      const hostId = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ? value : null;
+      const sessionId = hostId(input.session_id);
+      const agentId = isRole ? hostId(input.agent_id) : null;
+      const spawnRole = d.caller === 'orchestrator' && SPAWN_TOOLS.has(input.tool_name)
+        ? teamRole(policy, input.tool_input?.subagent_type) : null;
       audit(path.join(runsDir, run), {
         time: new Date().toISOString(), caller: d.caller, tool: input.tool_name, categories: d.categories, decision: d.decision,
         input: crypto.createHash('sha256').update(JSON.stringify(input.tool_input ?? null)).digest('hex'),
+        ...(sessionId && (d.caller === 'orchestrator' || isRole) ? { sessionId } : {}),
+        ...(sessionId && agentId ? { agentId } : {}),
+        ...(spawnRole && d.decision === 'pass' && hostId(input.tool_use_id) ? { requestedRole: spawnRole, toolUseId: input.tool_use_id } : {}),
         ...(eff.hash ? { policy: eff.hash } : {}),
       });
     }
     if (d.decision !== 'pass') say(d.decision, d.reason);
+    else acknowledge();
   } catch (e) {
-    say('deny', `The policy hook failed, so it blocks the call: ${e.message}`);
+    respond('deny', `The policy hook failed, so it blocks the call: ${e.message}`);
   }
 }
 

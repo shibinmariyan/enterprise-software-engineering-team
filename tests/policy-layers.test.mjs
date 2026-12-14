@@ -7,11 +7,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyLayers, layerFiles, viewOfPolicy, PROJECT_FILE } from '../skills/enterprise-software-engineering-team/scripts/policy-layers.mjs';
+import { applyLayers, layerFiles, viewOfPolicy, PROJECT_FILE } from '../skills/smsai/scripts/policy-layers.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOK = path.join(root, 'hooks', 'policy.mjs');
-const SCRIPTS = path.join(root, 'skills', 'enterprise-software-engineering-team', 'scripts');
+const SCRIPTS = path.join(root, 'skills', 'smsai', 'scripts');
 const policy = JSON.parse(fs.readFileSync(path.join(root, 'hooks', 'policy.json'), 'utf8'));
 const PACK = policy.pack;
 // The roles that write code are not held to folders in the pack's own policy: their list is `**`. A layer may hold one to folders
@@ -112,7 +112,7 @@ function fixture() {
   const write = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); };
   const env = { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: proj };
   const hook = (tool_name, tool_input, role = 'herbie') => {
-    const input = { tool_name, tool_input, cwd: proj, ...(role ? { agent_type: `${PACK}:${role}` } : {}) };
+    const input = { tool_name, tool_input, cwd: proj, ...(role ? { agent_type: `${policy.pluginId}:${role}` } : {}) };
     const r = spawnSync('node', [HOOK], { input: JSON.stringify(input), env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     if (!r.stdout) return { decision: 'pass', reason: '' };

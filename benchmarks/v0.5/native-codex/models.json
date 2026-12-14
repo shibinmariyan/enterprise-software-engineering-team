@@ -1,0 +1,7 @@
+{
+  "models": {
+    "codex": {
+      "sonnet": "smsai-fixture-model"
+    }
+  }
+}
